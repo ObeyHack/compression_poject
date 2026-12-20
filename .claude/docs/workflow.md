@@ -41,12 +41,21 @@ After changing a bound signature or test, run `ael pin`. Commits that edit `.ael
 
 ## Versions
 
-The version is chosen in the title of the `dev` into `main` pull request:
-`compression(release): vX.Y.Z <summary>`. Bump Z for fixes and small steps, Y for a new
+Every pull request into `dev` names the version it will be released as, in its title:
+`compression(<component>): vX.Y.Z <Summary>`. Bump Z for fixes and small steps, Y for a new
 capability, X for the submitted version.
 
-- The `Conventions` check rejects the pull request unless the title has that form and the
-  version is higher than the latest tag.
+- The `Conventions` check rejects a pull request into `dev` unless its title has that form and
+  the version is higher than both the latest tag and the version in an open release pull request.
+- It also rejects a branch that is not rebased on the current tip of `dev` or that contains
+  merge commits. When `dev` moves, rebase (`git rebase origin/dev`, or GitHub's "Update with
+  rebase"), never merge `dev` into the branch.
+- When a pull request merges into `dev`, the `Release PR` workflow opens the `dev` into `main`
+  pull request titled `compression(release): vX.Y.Z <Summary>` with that pull request's version
+  and summary, or updates the title of the one already open and adds the pull request to its list.
+  It uses the `RELEASE_TOKEN` secret when present, so the new pull request starts its checks.
+- The `Conventions` check rejects a pull request into `main` unless its title has the release
+  form and the version is higher than the latest tag.
 - Merge with a merge commit (the default). Its message contains the title, and the `Tag main`
   workflow reads the version from it and tags the merge commit.
 - The `Tag main` workflow then builds the package with that version and publishes a GitHub

@@ -30,8 +30,10 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   in `.claude/docs/` unless sean asks for a document in `docs/`.
 - Branches: name working branches `feature/<topic>` or `bugfix/<topic>`, pull request into `dev`;
   only `dev` merges into `main`.
-- Releases: title the `dev` into `main` pull request `compression(release): vX.Y.Z <summary>` with a
-  version higher than the latest tag; the merge commit is tagged with it automatically.
+- Versions: title every pull request into `dev` `compression(<component>): vX.Y.Z <Summary>` with a
+  version above the latest tag and any open release PR. Keep the branch rebased on `dev` (no
+  merge commits). After the merge, the `Release PR` workflow opens the `dev` into `main` pull
+  request `compression(release): vX.Y.Z <Summary>`; its merge commit is tagged automatically.
 - Commits: small, usually one file or less. Every commit must leave the code compiling and the
   tests passing, so an interface change and the tests it breaks go in the same commit.
 - Commit messages: `compression(<component>): <Message starting with a capital letter>`, where

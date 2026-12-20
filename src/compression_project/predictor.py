@@ -30,7 +30,8 @@ worse prediction, never correctness.
 
 After the bit is known, each weight takes one gradient step that lowers the coding cost
 ``-log2 p``: ``w_i += rate * (bit - p) * stretch(p_i)``. Inputs that predicted well gain
-weight. There is one set of weights for each position inside the byte (the bits seen so far).
+weight. When the bit was predicted almost for certain the step is skipped: there is nothing to
+learn from it, and skipping saves time. There is one set of weights for each position inside the byte (the bits seen so far).
 
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
@@ -45,6 +46,7 @@ TABLE_MASK = (1 << TABLE_BITS) - 1
 SPREAD = 0x9E3779B1  # odd constant that spreads the partial byte over the table
 HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
 LIMIT = 15  # visits after which a context stops slowing down its learning
+SETTLED = 16  # an error this small (in 1/4096) means the bit was predicted: nothing to learn
 NEW = 8192 << 4  # a fresh context: probability 1/2, seen 0 times
 
 
@@ -109,6 +111,7 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     mask, spread = TABLE_MASK, SPREAD
+    settled = SETTLED
     text = period == 0
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, partial byte)
     table = [NEW] * (1 << TABLE_BITS)  # the other inputs share this hashed table
@@ -177,7 +180,7 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                 high = mid
             else:
                 low = mid + 1
-            while (low ^ high) & 0xFF000000 == 0:
+            while low ^ high < 0x1000000:  # the top bytes agree
                 if decoding:
                     value = ((value << 8) & MASK32) | coded[nxt]
                     nxt += 1
@@ -187,18 +190,19 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                     out.append(high >> 24)
                 low = (low << 8) & MASK32
                 high = ((high << 8) & MASK32) | 0xFF
-            # --- learn: one gradient step on the cost of this bit ---
+            # --- learn: one gradient step on the cost of this bit, unless it was predicted ---
             err = (bit << 12) - p
-            w[0] += (s1 * err) >> 10
-            w[1] += (s2 * err) >> 10
-            w[2] += (s3 * err) >> 10
-            after = after1 if bit else after0
-            t1[j1] = after[v1]
-            table[j2] = after[v2]
-            table[j3] = after[v3]
-            if text:
-                w[3] += (s4 * err) >> 10
-                table[j4] = after[v4]
+            if err > settled or err < -settled:
+                w[0] += (s1 * err) >> 10
+                w[1] += (s2 * err) >> 10
+                w[2] += (s3 * err) >> 10
+                after = after1 if bit else after0
+                t1[j1] = after[v1]
+                table[j2] = after[v2]
+                table[j3] = after[v3]
+                if text:
+                    w[3] += (s4 * err) >> 10
+                    table[j4] = after[v4]
             c0 = (c0 << 1) | bit
         byte = c0 & 0xFF
         if decoding:

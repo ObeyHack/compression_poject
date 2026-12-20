@@ -9,17 +9,24 @@ the prediction without anything extra being sent.
 The file is coded one bit at a time (the eight bits of each byte, most significant first), so
 every prediction is a single number: the probability that the next bit is 1.
 
-**Inputs.** Four simple predictors each look at a different context: the previous 1, 2, 3 and 4
-bytes, together with the bits of the current byte seen so far. Each context owns a probability
-that is nudged towards every bit that follows it; it moves fast when the context is new and
-more slowly once it has been seen often (step ``1 / (n + 1.5)`` after ``n`` visits). The
-order 2 to 4 contexts share one hashed table; two contexts landing on the same slot is rare
-and only costs a slightly worse prediction, never correctness.
+**Inputs.** A few simple predictors each look at a different context, together with the bits
+of the current byte seen so far. Which contexts depends on the layout the encoder found:
 
-**Mixing.** The four probabilities are combined by a one-neuron network. With
+- text (``period == 0``): the previous 1, 2, 3 and 4 bytes;
+- a layout (``period``, ``distance``): the previous byte; the byte ``distance`` positions back
+  (the same byte of the previous number, or the pixel above); and both of them without their
+  two lowest bits. Each also knows the position inside the number (``pos % period``).
+
+Each context owns a probability that is nudged towards every bit that follows it; it moves
+fast when the context is new and more slowly once it has been seen often (step
+``1 / (n + 1.5)`` after ``n`` visits). The first input has its own table; the others share one
+hashed table, where two contexts landing on the same slot is rare and only costs a slightly
+worse prediction, never correctness.
+
+**Mixing.** The probabilities are combined by a one-neuron network. With
 ``stretch(p) = ln(p / (1 - p))`` and ``squash`` its inverse (the logistic function)::
 
-    p = squash(w1 * stretch(p1) + w2 * stretch(p2) + w3 * stretch(p3) + w4 * stretch(p4))
+    p = squash(w1 * stretch(p1) + w2 * stretch(p2) + w3 * stretch(p3) + ...)
 
 After the bit is known, each weight takes one gradient step that lowers the coding cost
 ``-log2 p``: ``w_i += rate * (bit - p) * stretch(p_i)``. Inputs that predicted well gain
@@ -33,7 +40,7 @@ Everything is integer arithmetic, so the decoder reproduces the encoder exactly 
 """
 
 MASK32 = 0xFFFFFFFF
-TABLE_BITS = 22  # slots shared by the order 2, 3 and 4 contexts
+TABLE_BITS = 22  # slots shared by every input but the first
 TABLE_MASK = (1 << TABLE_BITS) - 1
 SPREAD = 0x9E3779B1  # odd constant that spreads the partial byte over the table
 HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
@@ -90,72 +97,116 @@ def _build_tables() -> tuple[list[int], list[int]]:
 
 
 SQUASH, STRETCH = _build_tables()
+STRETCH_OF = [STRETCH[state >> 6] for state in range(1 << 18)]  # stretch of a state's probability
 
 
-def compress(data: bytes) -> bytes:
-    """Return the coded bits of ``data`` (the length is stored by the caller)."""
-    squash, stretch, after0, after1 = SQUASH, STRETCH, AFTER0, AFTER1
+def _run(source: bytes, length: int, period: int, distance: int, decoding: bool) -> bytes:
+    """Code ``length`` bytes in either direction; both directions share every model step.
+
+    Encoding reads the bytes of ``source`` and returns the coded bits. Decoding reads the coded
+    bits in ``source`` and returns the bytes. ``period`` and ``distance`` choose the inputs
+    (see the module docstring); ``period == 0`` means the text inputs.
+    """
+    squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     mask, spread = TABLE_MASK, SPREAD
-    t1 = [NEW] * 65536  # order 1: indexed directly by (previous byte, partial byte)
-    table = [NEW] * (1 << TABLE_BITS)
-    weights = [[16384, 16384, 16384, 16384] for _ in range(256)]
+    text = period == 0
+    t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, partial byte)
+    table = [NEW] * (1 << TABLE_BITS)  # the other inputs share this hashed table
+    start = 65536 // (4 if text else 3)
+    weights = [[start] * 4 for _ in range(256)]
     low, high = 0, MASK32
-    out = bytearray()
     last4 = 0  # the previous four bytes as one integer
+    j4 = v4 = s4 = 0
+    if decoding:
+        history = out = bytearray()
+        coded = source + bytes(4)  # missing bytes read as 0
+        value = int.from_bytes(coded[:4], "big")
+        nxt = 4
+    else:
+        history = source
+        out = bytearray()
 
-    for byte in data:
-        b1 = (last4 & 0xFF) << 8
-        h2 = ((last4 & 0xFFFF) * HASH2) >> 10
-        h3 = ((last4 & 0xFFFFFF) * HASH3) >> 10
-        h4 = (last4 * HASH4) >> 10
+    for pos in range(length):
+        # --- contexts for this byte ---
+        if text:
+            b1 = (last4 & 0xFF) << 8
+            h2 = ((last4 & 0xFFFF) * HASH2) >> 10
+            h3 = ((last4 & 0xFFFFFF) * HASH3) >> 10
+            h4 = (last4 * HASH4) >> 10
+        else:
+            phase = pos % period
+            near = last4 & 0xFF
+            far = history[pos - distance] if pos >= distance else 0
+            b1 = ((phase << 8) | near) << 8
+            h2 = (((phase << 8) | far) * HASH2) >> 10
+            h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
+        byte = 0 if decoding else source[pos]
         c0 = 1  # the bits of this byte seen so far, behind a leading 1
         for shift in (7, 6, 5, 4, 3, 2, 1, 0):
-            bit = (byte >> shift) & 1
             # --- predict ---
             add = c0 * spread
             j1 = b1 | c0
             j2 = (h2 + add) & mask
             j3 = (h3 + add) & mask
-            j4 = (h4 + add) & mask
             v1 = t1[j1]
             v2 = table[j2]
             v3 = table[j3]
-            v4 = table[j4]
-            s1 = stretch[v1 >> 6]
-            s2 = stretch[v2 >> 6]
-            s3 = stretch[v3 >> 6]
-            s4 = stretch[v4 >> 6]
+            s1 = stretch[v1]
+            s2 = stretch[v2]
+            s3 = stretch[v3]
             w = weights[c0]
-            x = (w[0] * s1 + w[1] * s2 + w[2] * s3 + w[3] * s4) >> 16
+            x = w[0] * s1 + w[1] * s2 + w[2] * s3
+            if text:
+                j4 = (h4 + add) & mask
+                v4 = table[j4]
+                s4 = stretch[v4]
+                x += w[3] * s4
+            x >>= 16
             if x > 2047:
                 x = 2047
             elif x < -2047:
                 x = -2047
             p = squash[x + 2048]  # probability of a 1, in 1/4096
-            # --- code the bit ---
+            # --- code the bit: split the interval in proportion to p ---
             mid = low + ((high - low) >> 12) * p
+            if decoding:
+                bit = 1 if value <= mid else 0
+            else:
+                bit = (byte >> shift) & 1
             if bit:
                 high = mid
             else:
                 low = mid + 1
             while (low ^ high) & 0xFF000000 == 0:
-                out.append(high >> 24)
+                if decoding:
+                    value = ((value << 8) & MASK32) | coded[nxt]
+                    nxt += 1
+                    if nxt == len(coded):
+                        coded += bytes(4096)
+                else:
+                    out.append(high >> 24)
                 low = (low << 8) & MASK32
                 high = ((high << 8) & MASK32) | 0xFF
-            # --- learn ---
+            # --- learn: one gradient step on the cost of this bit ---
             err = (bit << 12) - p
             w[0] += (s1 * err) >> 10
             w[1] += (s2 * err) >> 10
             w[2] += (s3 * err) >> 10
-            w[3] += (s4 * err) >> 10
             after = after1 if bit else after0
             t1[j1] = after[v1]
             table[j2] = after[v2]
             table[j3] = after[v3]
-            table[j4] = after[v4]
+            if text:
+                w[3] += (s4 * err) >> 10
+                table[j4] = after[v4]
             c0 = (c0 << 1) | bit
+        byte = c0 & 0xFF
+        if decoding:
+            out.append(byte)
         last4 = ((last4 << 8) | byte) & MASK32
 
+    if decoding:
+        return bytes(out)
     # Finish: the fewest bytes that name a number inside [low, high] (missing bytes read as 0).
     for count in (1, 2, 3, 4):
         value = high & ~((1 << (32 - 8 * count)) - 1)
@@ -165,75 +216,11 @@ def compress(data: bytes) -> bytes:
     return bytes(out)
 
 
-def decompress(coded: bytes, start: int, length: int) -> bytes:
-    """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
-    squash, stretch, after0, after1 = SQUASH, STRETCH, AFTER0, AFTER1
-    mask, spread = TABLE_MASK, SPREAD
-    t1 = [NEW] * 65536
-    table = [NEW] * (1 << TABLE_BITS)
-    weights = [[16384, 16384, 16384, 16384] for _ in range(256)]
-    low, high = 0, MASK32
-    out = bytearray()
-    last4 = 0
-    source = coded[start:] + bytes(4)  # missing bytes read as 0
-    value = int.from_bytes(source[:4], "big")
-    pos = 4
-    end = len(source)
+def compress(data: bytes, period: int = 0, distance: int = 0) -> bytes:
+    """Return the coded bits of ``data`` (the caller stores the length and the layout)."""
+    return _run(data, len(data), period, distance, decoding=False)
 
-    for _ in range(length):
-        b1 = (last4 & 0xFF) << 8
-        h2 = ((last4 & 0xFFFF) * HASH2) >> 10
-        h3 = ((last4 & 0xFFFFFF) * HASH3) >> 10
-        h4 = (last4 * HASH4) >> 10
-        c0 = 1
-        for _shift in (7, 6, 5, 4, 3, 2, 1, 0):
-            # --- predict (identical to compress) ---
-            add = c0 * spread
-            j1 = b1 | c0
-            j2 = (h2 + add) & mask
-            j3 = (h3 + add) & mask
-            j4 = (h4 + add) & mask
-            v1 = t1[j1]
-            v2 = table[j2]
-            v3 = table[j3]
-            v4 = table[j4]
-            s1 = stretch[v1 >> 6]
-            s2 = stretch[v2 >> 6]
-            s3 = stretch[v3 >> 6]
-            s4 = stretch[v4 >> 6]
-            w = weights[c0]
-            x = (w[0] * s1 + w[1] * s2 + w[2] * s3 + w[3] * s4) >> 16
-            if x > 2047:
-                x = 2047
-            elif x < -2047:
-                x = -2047
-            p = squash[x + 2048]
-            # --- read the bit: which part of the interval holds the value ---
-            mid = low + ((high - low) >> 12) * p
-            if value <= mid:
-                bit = 1
-                high = mid
-            else:
-                bit = 0
-                low = mid + 1
-            while (low ^ high) & 0xFF000000 == 0:
-                low = (low << 8) & MASK32
-                high = ((high << 8) & MASK32) | 0xFF
-                value = ((value << 8) & MASK32) | (source[pos] if pos < end else 0)
-                pos += 1
-            # --- learn (identical to compress) ---
-            err = (bit << 12) - p
-            w[0] += (s1 * err) >> 10
-            w[1] += (s2 * err) >> 10
-            w[2] += (s3 * err) >> 10
-            w[3] += (s4 * err) >> 10
-            after = after1 if bit else after0
-            t1[j1] = after[v1]
-            table[j2] = after[v2]
-            table[j3] = after[v3]
-            table[j4] = after[v4]
-            c0 = (c0 << 1) | bit
-        byte = c0 & 0xFF
-        out.append(byte)
-        last4 = ((last4 << 8) | byte) & MASK32
-    return bytes(out)
+
+def decompress(coded: bytes, start: int, length: int, period: int = 0, distance: int = 0) -> bytes:
+    """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
+    return _run(coded[start:], length, period, distance, decoding=True)

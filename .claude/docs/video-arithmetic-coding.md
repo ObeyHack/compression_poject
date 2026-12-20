@@ -44,20 +44,22 @@ The step-by-step work is in [plan.md](plan.md).
 
 ## How it maps to our code
 
-| Video | Our code |
+| Video | Our code (from step 3, `predictor.py`) |
 |---|---|
-| Slices of [0, 1) per symbol | `arithmetic.py`: `encode(cum_low, cum_high, total)` narrows `[low, high]` |
-| Rescaling the interval | The loop that emits a bit and doubles the interval, with pending bits for the middle case |
+| Slices of [0, 1) per symbol | Two slices per bit: `[low, high]` is split in proportion to the predicted probability |
+| Rescaling the interval | When the top bytes of `low` and `high` agree, that byte is written and the interval is stretched by 256 |
 | Sending the length | The varint written by `encode.py` |
-| The shared predictor | `model.py`: counts that both sides update identically |
-| Learning while compressing, from an empty model | Exactly our adaptive model: it starts from equal counts and learns from the bytes coded so far |
-| A language model as predictor | Not possible here: standard library only, 5 seconds |
+| The shared predictor | Context probabilities and mixing weights that both sides update identically |
+| Learning while compressing, from an empty model | Each bit triggers one gradient step on its coding cost |
+| A pretrained language model as predictor | Not possible here: standard library only, 5 seconds |
+
+Steps 1 and 2 used the same idea with the simplest predictor, a table of byte counts.
 
 ## What we take from it
 
 Already in the plan:
 
-- The coder is finished. Every remaining step changes the predictor only.
+- The coder is as good as it gets. Every remaining step changes the predictor only.
 - Size is the sum of `-log2 p`, so a model can be scored without running the coder. The
   encoder can try several models and keep the best.
 - On a 64 KB file the model learns while it compresses, so most of the cost is the cost of

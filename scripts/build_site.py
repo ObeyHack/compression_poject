@@ -49,9 +49,7 @@ def releases() -> list[dict]:
 
 def results_page(rels: list[dict]) -> str:
     head = (
-        "| Version | Date | "
-        + " | ".join(s.removesuffix(".bin") for s in SAMPLES)
-        + " | Total | Slowest file |"
+        "| Version | " + " | ".join(s.removesuffix(".bin") for s in SAMPLES) + " | Total | Time |"
     )
     lines = [
         "# Results",
@@ -60,7 +58,7 @@ def results_page(rels: list[dict]) -> str:
         "encode plus decode time of the slowest sample on the CI machine.",
         "",
         head,
-        "|---|---|" + "---:|" * (len(SAMPLES) + 2),
+        "|---|" + "---:|" * (len(SAMPLES) + 2),
     ]
     for r in rels:
         results = r["bench"]["results"]
@@ -68,15 +66,13 @@ def results_page(rels: list[dict]) -> str:
         slowest = max(x["encode_seconds"] + x["decode_seconds"] for x in results)
         row = [f"{sizes.get(s, 0):,}" for s in SAMPLES]
         lines.append(
-            f"| [{r['tag']}]({r['url']}) | {r['date']} | "
+            f"| [{r['tag']}]({r['url']}) | "
             + " | ".join(row)
             + f" | **{sum(sizes.get(s, 0) for s in SAMPLES):,}** | {slowest:.2f}s |"
         )
     for name, sizes in BASELINE.items():
         lines.append(
-            f"| {name} (reference) | | "
-            + " | ".join(f"{n:,}" for n in sizes)
-            + f" | {sum(sizes):,} | |"
+            f"| {name} | " + " | ".join(f"{n:,}" for n in sizes) + f" | {sum(sizes):,} | |"
         )
     return "\n".join(lines) + "\n"
 
@@ -112,6 +108,7 @@ def build(out: Path, with_results: bool) -> None:
         "site_name: Compression project progress\n"
         f"repo_url: https://github.com/{REPO}\n"
         "theme:\n  name: material\n  features: [navigation.sections]\n"
+        "  palette:\n    scheme: slate\n    primary: indigo\n    accent: indigo\n"
         "markdown_extensions: [tables, admonition]\n"
         "nav:\n" + "\n".join(nav) + "\n"
     )

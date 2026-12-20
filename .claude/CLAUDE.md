@@ -1,11 +1,15 @@
 # Agent instructions
 
 Lossless compression project (HUJI Elements of Information Theory 26-27).
-Read `docs/guidelines/README.md` for the task and `docs/workflow.md` for branching.
+Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflow.md` for branching.
 
 ## Rules
 
+- Never merge or push into `dev` or `main`. Open a pull request, report it, and wait for sean to
+  accept that specific change. Passing CI is not approval.
 - Agent files (instructions, skills, hooks) live in `.claude/` only.
+- Notes and documents written by agents (plans, workflow notes, summaries) go in `.claude/docs/`,
+  never in `docs/`. `docs/` holds the course material and documents the team writes or asks for.
 - Keep the repository root clean. Code in `src/`, tests in `tests/`, docs in `docs/`, data in
   `data/`, scripts in `scripts/`. Do not add new top-level files without a reason.
 - `src/encode.py` and `src/decode.py` are the submission entry points. Their signatures are fixed
@@ -13,7 +17,7 @@ Read `docs/guidelines/README.md` for the task and `docs/workflow.md` for branchi
 - Every change must keep `pytest` green (`decode(encode(x)) == x`) and stay under 5 seconds
   for a 66 KB file. Report sample lengths with `python scripts/measure.py`.
 - The team must be able to explain the algorithm: prefer clear code and document the rationale
-  in `docs/`.
+  in `.claude/docs/` unless sean asks for a document in `docs/`.
 - Branches: name working branches `feature/<topic>` or `bugfix/<topic>`, pull request into `dev`;
   only `dev` merges into `main`; each merge to `main` is tagged `vX.Y.Z`.
 - Commits: small, usually one file or less. Every commit must leave the code compiling and the

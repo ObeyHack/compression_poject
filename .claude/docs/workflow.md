@@ -18,8 +18,7 @@
 ./scripts/install.sh                             # once: uv env, samples, AEL, skills, hooks
 uv run ruff format . && uv run ruff check .      # formatting and lint
 uv run pytest                                    # round-trip tests
-uv run python scripts/measure.py                 # sample lengths, lengths.txt format
-uv run python scripts/bench.py -v                # sizes, time, change, tree of encoder steps
+uv run python scripts/bench.py -v                # lengths, time, change, tree of encoder steps
 uv run compression encode IN OUT                 # command line interface
 uv build                                         # wheel and sdist in dist/
 ael check                                        # spec vs code (see .ael/)

@@ -12,10 +12,17 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   never in `docs/`. `docs/` holds the course material and documents the team writes or asks for.
 - Keep the repository root clean. Code in `src/`, tests in `tests/`, docs in `docs/`, data in
   `data/`, scripts in `scripts/`. Do not add new top-level files without a reason.
-- `src/encode.py` and `src/decode.py` are the submission entry points. Their signatures are fixed
-  by the guidelines. Standard library only, since the grader runs them in a plain Python process.
+- The code is the `compression_project` package in `src/compression_project/`. `encode(data: bytes)
+  -> bytes` and `decode(encoded: bytes) -> bytes` are its public interface; their signatures are
+  fixed by the guidelines. Standard library only, since the grader runs them in a plain Python
+  process. Do not name a module `compression`: Python 3.14 has a standard library package by that name.
+- The course submission needs `encode.py` and `decode.py` at the top level of `project.zip`; build
+  those from the package when packaging the submission.
+- Use uv: `uv sync`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`.
+  Each release publishes the wheel and sdist on the GitHub release.
+- `README.md` only explains how to install and use the package. Keep everything else out of it.
 - Every change must keep `pytest` green (`decode(encode(x)) == x`) and stay under 5 seconds
-  for a 66 KB file. Report sample lengths with `python scripts/measure.py`.
+  for a 66 KB file. Report sample lengths with `uv run python scripts/measure.py`.
 - The team must be able to explain the algorithm: prefer clear code and document the rationale
   in `.claude/docs/` unless sean asks for a document in `docs/`.
 - Branches: name working branches `feature/<topic>` or `bugfix/<topic>`, pull request into `dev`;

@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / ".claude" / "docs"
+VIDEO_NOTES = "video-arithmetic-coding.md"
 REPO = "ObeyHack/compression_poject"
 SAMPLES = ["Samp1.bin", "Samp2.bin", "Samp3.bin", "Samp4.bin"]
 BASELINE = {"xz -9e": [19364, 23856, 60316, 39728]}
@@ -103,6 +104,7 @@ def build(out: Path, with_results: bool) -> None:
     pages = out / "docs"
     (pages / "steps").mkdir(parents=True)
     shutil.copy(DOCS / "plan.md", pages / "plan.md")
+    shutil.copy(DOCS / VIDEO_NOTES, pages / VIDEO_NOTES)  # the plan links to it
     steps = sorted((DOCS / "branches").glob("*.md"))
     for step in steps:
         shutil.copy(step, pages / "steps" / step.name)
@@ -117,7 +119,8 @@ def build(out: Path, with_results: bool) -> None:
     (pages / "index.md").write_text(
         "# Lossless compression project\n\n" + table + "\n## Steps\n\n" + intro
     )
-    nav = ["  - Results: index.md", "  - Plan: plan.md", "  - Steps:"]
+    nav = ["  - Results: index.md", "  - Plan: plan.md", f"  - Video notes: {VIDEO_NOTES}"]
+    nav += ["  - Steps:"]
     nav += [f'      - "{title_of(s)}": steps/{s.name}' for s in steps]
     (out / "mkdocs.yml").write_text(
         "site_name: Compression project progress\n"

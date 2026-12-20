@@ -1,4 +1,4 @@
-# 02 feature/fenwick-decoder: faster decoding with a Fenwick tree
+# Step 2: Faster decoding with a Fenwick tree
 
 Speed-up of branch 01. The compressed output is byte for byte the same; only the time changes.
 

@@ -1,6 +1,6 @@
-# 03 feature/docs-site: progress site on GitHub Pages
+# Progress site on GitHub Pages
 
-Not a compression step: it publishes the steps so the progression can be read and shown.
+Tooling, not a compression step, so it is not on the site: it publishes the steps so the progression can be read and shown.
 
 ## Thinking
 

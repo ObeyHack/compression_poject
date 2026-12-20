@@ -1,0 +1,37 @@
+name: Docs site
+# Publish the progress site (plan, one page per branch step, results per release) on GitHub
+# Pages after every release, so it always shows the latest step.
+on:
+  workflow_run:
+    workflows: [Tag main]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: docs-site
+jobs:
+  deploy:
+    name: Build and publish the site
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-project python scripts/build_site.py --out site
+          uvx --with mkdocs-material mkdocs build -f site/mkdocs.yml -d ../_site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

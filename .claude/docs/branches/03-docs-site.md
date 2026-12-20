@@ -11,8 +11,8 @@ Not a compression step: it publishes the steps so the progression can be read an
 
 ## How it works
 
-- `scripts/build_site.py` writes MkDocs sources: the plan, one page per step note, and a Results
-  page built from the `bench.json` of every GitHub release (sizes per sample, total, and the
+- `scripts/build_site.py` writes MkDocs sources: the plan, one page per step note, and a results table at the top of the home
+  page, built from the `bench.json` of every GitHub release (sizes per sample, total, and the
   slowest encode plus decode time), with xz -9e as the reference.
 - The `Docs site` workflow runs after `Tag main`, builds the site with Material for MkDocs (dark
   theme) and deploys it to GitHub Pages. MkDocs runs only in CI, so the package keeps no

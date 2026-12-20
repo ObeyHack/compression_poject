@@ -29,24 +29,27 @@ Each sample is a 192-byte MATLAB 5.0 header (only the creation date differs) fol
 
 ## What the 3Blue1Brown video adds
 
-"How to compress text to 1 bit per character" (Compression is Intelligence, part 3, November
-2026, <https://www.youtube.com/watch?v=qbsb9DpdZ6s>) shows arithmetic coding as the way to turn
-any predictor into a compressor, and uses a language model as the predictor. What applies here:
+"This algorithm changed how I think about compression" (Compression is Intelligence, part 3)
+shows arithmetic coding as the way to turn any predictor into a compressor. The full notes are
+in [video-arithmetic-coding.md](video-arithmetic-coding.md). What applies here:
 
 - **The coder is finished; only the predictor matters.** A byte predicted with probability p
   costs `-log2 p` bits whatever the model is. Every step below changes the model only.
-  `arithmetic.py` stays as it is.
 - **File size = cross-entropy.** The size is the sum of `-log2 p`, so a model can be scored
   without running the coder. The encoder uses this to try several models quickly and keep the
-  best (step 4), and it is how the numbers in this plan were measured.
+  best (step 5), and it is how the numbers in this plan were measured.
 - **Prior knowledge is the big lever on text.** The language model reaches about 1 bit per
   character because it knows English before it sees the file. Our model starts empty and pays
   about 2.3 bits per character on Samp1. A language model cannot run here (standard library
   only, 5 seconds), but the same idea in small is a built-in sample of English that warms up
   the model (step 8).
 - **Learning speed matters on short files.** With 64 KB, most of the cost is the price of
-  learning the statistics. This is why coarse contexts beat exact ones on the image (step 4)
+  learning the statistics. This is why coarse contexts beat exact ones on the image (step 5)
   and why the escape estimate is worth tuning (step 7).
+- **Identical predictions on both sides.** Models use integers only, so the decoder repeats
+  the encoder's updates exactly on any machine.
+- **The code knows formats and general English, never the content of a sample.** Otherwise
+  the decoder would hold the data and the sizes would mean nothing.
 
 ## Steps
 

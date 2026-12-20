@@ -1,7 +1,7 @@
 """Build the progress site: the plan, one page per branch step, and a results timeline.
 
 The pages come from ``.claude/docs`` (the plan and ``branches/NN-<topic>.md``); the timeline is
-built from the ``bench.json`` attached to every GitHub release. The site is written as MkDocs
+built from the ``bench.json`` attached to every GitHub release that changed the codec. The site is written as MkDocs
 sources into ``--out``; the ``Docs site`` workflow builds and publishes it on GitHub Pages.
 
     uv run python scripts/build_site.py --out /tmp/site     # needs `gh` signed in for the timeline
@@ -22,6 +22,21 @@ SAMPLES = ["Samp1.bin", "Samp2.bin", "Samp3.bin", "Samp4.bin"]
 BASELINE = {"xz -9e": [19364, 23856, 60316, 39728]}
 
 
+def changed_codec(tag: str) -> bool:
+    """True when ``tag`` changed the codec since the previous tag (tooling releases are left out)."""
+    git = ["git", "-C", str(ROOT)]
+    prev = subprocess.run(
+        [*git, "describe", "--tags", "--abbrev=0", f"{tag}^"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if prev.returncode != 0:
+        return True
+    diff = [*git, "diff", "--quiet", prev.stdout.strip(), tag, "--", "src/compression_project"]
+    return subprocess.run(diff, check=False).returncode != 0
+
+
 def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
 
@@ -31,7 +46,7 @@ def releases() -> list[dict]:
     found = []
     for rel in json.loads(gh("api", f"repos/{REPO}/releases?per_page=100")):
         asset = next((a for a in rel["assets"] if a["name"] == "bench.json"), None)
-        if asset is None:
+        if asset is None or not changed_codec(rel["tag_name"]):
             continue
         path = f"repos/{REPO}/releases/assets/{asset['id']}"
         bench = gh("api", path, "-H", "Accept: application/octet-stream")
@@ -54,8 +69,8 @@ def results_page(rels: list[dict]) -> str:
     lines = [
         "# Results",
         "",
-        "Encoded size in bytes of each sample, per release (smaller is better), and the",
-        "encode plus decode time of the slowest sample on the CI machine.",
+        "Encoded size in bytes of each sample, per release that changed the compressor (smaller is",
+        "better), and the encode plus decode time of the slowest sample on the CI machine.",
         "",
         head,
         "|---|" + "---:|" * (len(SAMPLES) + 2),

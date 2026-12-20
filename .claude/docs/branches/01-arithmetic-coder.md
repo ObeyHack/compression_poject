@@ -1,4 +1,4 @@
-# 01 feature/arithmetic-coder: basic order-0 arithmetic coder
+# Step 1: Order-0 arithmetic coder
 
 Step 1 of `plan.md`. Goal: the simplest real compressor, to get a feel for arithmetic coding
 before adding context models. Clarity over speed.

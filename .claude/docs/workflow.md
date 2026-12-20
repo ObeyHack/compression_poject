@@ -70,5 +70,7 @@ capability, X for the submitted version.
 
 After every release the `Docs site` workflow publishes the plan, the step notes in
 `.claude/docs/branches/` and a results table built from each release's `bench.json` on GitHub
-Pages (`scripts/build_site.py` writes the MkDocs sources). Every branch adds its
-`NN-<topic>.md` step note, so the site grows one page per step.
+Pages (`scripts/build_site.py` writes the MkDocs sources). The site is about compression only:
+every compression branch adds its `NN-<topic>.md` step note (titled `# Step N: <idea>`), served
+as is, one page per step. Tooling notes stay out of `branches/`, and the results table only lists
+releases that changed `src/compression_project/`.

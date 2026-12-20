@@ -48,3 +48,12 @@ def test_repeat_that_breaks_off_still_roundtrips():
     # Copies that agree for a while and then differ exercise dropping and finding a copy.
     data = b"".join(passage[: rng.randrange(8, 400)] + b"#" for _ in range(40))
     assert decompress(compress(data), 0, len(data)) == data
+
+
+def test_words_in_new_orders_are_cheap():
+    rng = random.Random(3)
+    words = [b"Information", b"entropy", b"channel", b"capacity", b"divergence", b"code"]
+    seps = [b" ", b", ", b". ", b"\n"]
+    data = b"".join(rng.choice(words) + rng.choice(seps) for _ in range(1500))
+    # log2(6) + log2(4) = 4.6 bits of choice per word of about 9 bytes.
+    assert len(compress(data)) < len(data) // 12

@@ -1,12 +1,11 @@
-"""Encoder entry point: adaptive order-0 arithmetic coding.
+"""Encoder entry point.
 
 Format: the input length as a varint (7 bits per byte, high bit set on all but the last byte),
-then the arithmetic-coded bytes. The decoder stops after that many symbols, so no end-of-data
-symbol is needed.
+then the bits written by the learning predictor and its arithmetic coder (``predictor.py``).
+The decoder stops after that many bytes, so no end-of-data symbol is needed.
 """
 
-from compression_project.arithmetic import Encoder
-from compression_project.model import AdaptiveModel
+from compression_project.predictor import compress
 
 
 def write_varint(n: int) -> bytes:
@@ -20,8 +19,4 @@ def write_varint(n: int) -> bytes:
 
 def encode(data: bytes) -> bytes:
     """Return the complete compressed file for ``data``."""
-    encoder = Encoder()
-    model = AdaptiveModel()
-    for byte in data:
-        model.encode(encoder, byte)
-    return write_varint(len(data)) + encoder.finish()
+    return write_varint(len(data)) + compress(data)

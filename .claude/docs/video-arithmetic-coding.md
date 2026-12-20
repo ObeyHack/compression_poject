@@ -63,7 +63,7 @@ Already in the plan:
 - Size is the sum of `-log2 p`, so a model can be scored without running the coder. The
   encoder can try several models and keep the best.
 - On a 64 KB file the model learns while it compresses, so most of the cost is the cost of
-  learning. Models that learn fast (coarse contexts, good escape estimates) win.
+  learning. Models that learn fast (coarse contexts, well-chosen learning rates) win.
 - Prior knowledge is why the language model reaches 1 bit per character. A small built-in
   English sample is the same idea at our scale (optional step 8).
 

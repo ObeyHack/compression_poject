@@ -121,6 +121,7 @@ def build(out: Path, with_results: bool) -> None:
     nav += [f'      - "{title_of(s)}": steps/{s.name}' for s in steps]
     (out / "mkdocs.yml").write_text(
         "site_name: Compression project progress\n"
+        "site_url: https://obeyhack.github.io/compression_poject/\n"
         f"repo_url: https://github.com/{REPO}\n"
         "theme:\n  name: material\n  features: [navigation.sections]\n"
         "  palette:\n    scheme: slate\n    primary: indigo\n    accent: indigo\n"

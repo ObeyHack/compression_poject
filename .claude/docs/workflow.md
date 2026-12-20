@@ -10,12 +10,12 @@
   tests passing. Message format: `compression(<component>): <Capitalized message>`.
 - CI on every pull request: format and lint (ruff), tests (pytest), `ael check --strict`.
 - Keep the repository root clean: code in `src/`, tests in `tests/`, course documents in `docs/`,
-  data in `data/`, helper scripts in `scripts/`.
+  downloaded sample data in `data/` (not tracked), helper scripts in `scripts/`.
 
 ## Commands
 
 ```sh
-uv sync                                          # once
+./scripts/install.sh                             # once: uv env, samples, AEL, skills, hooks
 uv run ruff format . && uv run ruff check .      # formatting and lint
 uv run pytest                                    # round-trip tests
 uv run python scripts/measure.py                 # sample lengths, lengths.txt format

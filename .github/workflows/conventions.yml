@@ -5,6 +5,7 @@ on:
     types: [opened, edited, reopened, synchronize]
 permissions:
   contents: read
+  pull-requests: read
 jobs:
   conventions:
     name: Branch and commit conventions
@@ -44,6 +45,50 @@ jobs:
             exit 1
           fi
           echo "Release version $version (latest tag: ${latest:-none})"
+      - name: Check feature title names a new version
+        if: github.base_ref == 'dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Every pull request into dev carries the version it will be released as:
+          # "compression(<component>): vX.Y.Z <Summary>". After the merge, the Release PR
+          # workflow copies that version into the dev -> main pull request.
+          version=$(printf '%s' "$PR_TITLE" | sed -nE 's/^compression\([a-z0-9-]+\): (v[0-9]+\.[0-9]+\.[0-9]+) [A-Z].*$/\1/p')
+          if [ -z "$version" ]; then
+            echo "::error::A pull request into dev must be titled 'compression(<component>): vX.Y.Z <Summary>'."
+            exit 1
+          fi
+          # It must be above the latest tag and above the version already waiting in an open release PR.
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          pending=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=${GITHUB_REPOSITORY_OWNER}:dev" \
+            --jq '.[0].title // ""' | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+          floor=$(printf '%s\n%s\n' "$latest" "$pending" | sed '/^$/d' | sort -V | tail -n1)
+          newest=$(printf '%s\n%s\n' "$floor" "$version" | sed '/^$/d' | sort -V | tail -n1)
+          if [ "$version" = "$floor" ] || [ "$newest" != "$version" ]; then
+            echo "::error::Version $version must be higher than $floor (latest tag: ${latest:-none}, pending release: ${pending:-none})."
+            exit 1
+          fi
+          echo "Version $version (latest tag: ${latest:-none}, pending release: ${pending:-none})"
+      - name: Check the branch is rebased on top of dev
+        if: github.base_ref == 'dev'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The branch must start from the current tip of dev and contain no merge commits,
+          # so dev's history stays a straight line of small commits plus one merge per PR.
+          git fetch --quiet origin dev
+          tip=$(git rev-parse origin/dev)
+          if ! git merge-base --is-ancestor "$tip" "$HEAD_SHA"; then
+            echo "::error::This branch is not on top of the current dev ($(git rev-parse --short "$tip")). Run 'git fetch && git rebase origin/dev' and force-push."
+            exit 1
+          fi
+          merges=$(git rev-list --merges "$tip..$HEAD_SHA")
+          if [ -n "$merges" ]; then
+            echo "::error::The branch contains merge commits ($(echo $merges | cut -c1-80)). Rebase on origin/dev instead of merging it."
+            exit 1
+          fi
+          echo "Rebased on dev $(git rev-parse --short "$tip")"
       - name: Check commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

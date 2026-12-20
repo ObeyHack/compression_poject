@@ -1,7 +1,7 @@
 # Agent instructions
 
 Lossless compression project (HUJI Elements of Information Theory 26-27).
-Read `docs/guidelines/README.md` for the task and `docs/workflow.md` for branching.
+Read `docs/guidelines/README.md` for the task and `.claude/docs/workflow.md` for branching.
 
 ## Rules
 

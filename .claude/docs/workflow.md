@@ -9,7 +9,7 @@
 - Commits are small (usually one file or less) and each one leaves the code compiling and the
   tests passing. Message format: `compression(<component>): <Capitalized message>`.
 - CI on every pull request: format and lint (ruff), tests (pytest), `ael check --strict`.
-- Keep the repository root clean: code in `src/`, tests in `tests/`, documents in `docs/`,
+- Keep the repository root clean: code in `src/`, tests in `tests/`, course documents in `docs/`,
   data in `data/`, helper scripts in `scripts/`.
 
 ## Commands

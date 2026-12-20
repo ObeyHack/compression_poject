@@ -7,13 +7,14 @@ permissions:
 concurrency: tag-main
 jobs:
   tag:
-    name: Tag the release merge
+    name: Tag and release the merge
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Tag the merge commit with the version named in its message
+        id: tag
         run: |
           # The merge commit of a dev -> main pull request carries the PR title,
           # "compression(release): vX.Y.Z <summary>", in its message.
@@ -31,3 +32,26 @@ jobs:
           git tag -a "$version" -m "$version"
           git push origin "$version"
           echo "Tagged $(git rev-parse --short HEAD) as $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the package with the release version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          sed -i -E "s/^version = \"[^\"]*\"/version = \"${VERSION#v}\"/" pyproject.toml
+          uv build
+          ls -l dist
+      - name: Publish the GitHub release with the package attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          wheel=$(basename dist/*.whl)
+          {
+            echo "Install with uv:"
+            echo
+            echo '```sh'
+            echo "uv pip install https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/$wheel"
+            echo '```'
+          } > notes.md
+          gh release create "$VERSION" dist/* --verify-tag --title "$VERSION" --notes-file notes.md

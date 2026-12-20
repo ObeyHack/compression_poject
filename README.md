@@ -9,5 +9,5 @@ Lossless compression project for Elements of Information Theory (HUJI, 2026-27).
 | `data/samples/` | the four sample files |
 | `docs/` | [guidelines](docs/guidelines/README.md), [plan](docs/plan.md), [workflow](docs/workflow.md) |
 | `scripts/` | measurement helpers |
-| `.agent/` | agent instructions and skills (`.claude/` mirrors it) |
+| `.claude/` | agent instructions, skills and hooks |
 | `.ael/` | AEL spec ([ael.sh](https://ael.sh)) |

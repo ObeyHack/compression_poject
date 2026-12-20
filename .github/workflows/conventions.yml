@@ -1,0 +1,46 @@
+name: Conventions
+on:
+  pull_request:
+    branches: [main, dev]
+permissions:
+  contents: read
+jobs:
+  conventions:
+    name: Branch and commit conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            pattern='^dev$'
+          else
+            pattern='^(feature|bugfix)/[a-z0-9][a-z0-9._-]*$'
+          fi
+          if ! printf '%s' "$HEAD_REF" | grep -Eq "$pattern"; then
+            echo "::error::Branch '$HEAD_REF' cannot target '$BASE_REF'. Use feature/<topic> or bugfix/<topic> into dev, and only dev into main."
+            exit 1
+          fi
+      - name: Check commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='^compression\([a-z0-9-]+\): [A-Z]'
+          bad=0
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            subject=${line#* }
+            if ! printf '%s' "$subject" | grep -Eq "$pattern"; then
+              echo "::error::Commit ${line%% *} does not match 'compression(<component>): <Capitalized message>': $subject"
+              bad=1
+            fi
+          done <<EOF2
+          $(git log --no-merges --format='%h %s' "$BASE_SHA..$HEAD_SHA")
+          EOF2
+          exit $bad

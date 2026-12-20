@@ -47,8 +47,8 @@ def choose_tree(data: bytes) -> tuple[list[int], bytes]:
 
 def encode(data: bytes) -> bytes:
     """Return the complete compressed file for ``data``."""
-    period, distance = find_layout(data)
     lengths, tree = choose_tree(data)
+    period, distance = find_layout(data, lengths)
     coded = compress(data, period, distance, lengths)
     body = bytes([PREDICTED]) + write_varint(period) + write_varint(distance)
     body += write_varint(len(tree)) + tree + coded

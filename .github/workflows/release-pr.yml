@@ -47,9 +47,12 @@ jobs:
             echo "Updated #$existing: $release_title"
           else
             body=$'Opened automatically after a merge into dev.\n\n## Included\n'"$line"
-            if ! url=$(gh api "repos/$REPO/pulls" -f title="$release_title" -f body="$body" -f head=dev -f base=main --jq .html_url); then
+            if ! created=$(gh api "repos/$REPO/pulls" -f title="$release_title" -f body="Opening..." -f head=dev -f base=main --jq .number); then
               echo "::error::Could not open the release pull request. Add a RELEASE_TOKEN secret, or allow GitHub Actions to create pull requests (Settings > Actions > General)."
               exit 1
             fi
-            echo "Opened $url: $release_title"
+            # GitHub does not always start pull_request workflows for a pull request opened from a
+            # workflow; an edit does start them, so the body is filled in with a second call.
+            gh api -X PATCH "repos/$REPO/pulls/$created" -f body="$body" >/dev/null
+            echo "Opened #$created: $release_title"
           fi

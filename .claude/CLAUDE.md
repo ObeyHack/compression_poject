@@ -19,8 +19,9 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   -> bytes` and `decode(encoded: bytes) -> bytes` are its public interface; their signatures are
   fixed by the guidelines. Standard library only, since the grader runs them in a plain Python
   process. Do not name a module `compression`: Python 3.14 has a standard library package by that name.
-- The course submission needs `encode.py` and `decode.py` at the top level of `project.zip`; build
-  those from the package when packaging the submission.
+- The course submission needs `encode.py`, `decode.py` and `lengths.txt` at the top level of
+  `project.zip`. Build it with `uv run python scripts/build_submission.py`, which makes them from
+  the package and round-trips the samples through the zip.
 - Use uv: `uv sync`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`.
   Each release publishes the wheel and sdist on the GitHub release.
 - `README.md` only explains how to install and use the package. Keep everything else out of it.

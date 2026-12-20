@@ -15,11 +15,13 @@
 ## Commands
 
 ```sh
-python -m pip install -e ".[dev]"   # once
-ruff format . && ruff check .       # formatting and lint
-pytest                              # round-trip tests
-python scripts/measure.py           # sample lengths, lengths.txt format
-ael check                           # spec vs code (see .ael/)
+uv sync                                          # once
+uv run ruff format . && uv run ruff check .      # formatting and lint
+uv run pytest                                    # round-trip tests
+uv run python scripts/measure.py                 # sample lengths, lengths.txt format
+uv run compression encode IN OUT                 # command line interface
+uv build                                         # wheel and sdist in dist/
+ael check                                        # spec vs code (see .ael/)
 ```
 
 ## AEL
@@ -47,4 +49,5 @@ capability, X for the submitted version.
   version is higher than the latest tag.
 - Merge with a merge commit (the default). Its message contains the title, and the `Tag main`
   workflow reads the version from it and tags the merge commit.
-- No GitHub Releases are published; the deliverable is `project.zip` built for submission.
+- The `Tag main` workflow then builds the package with that version and publishes a GitHub
+  release with the wheel and sdist attached.

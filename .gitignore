@@ -34,7 +34,9 @@ project.zip
 !.vscode/launch.json
 
 # Agent tooling: only .claude/ is kept in the repo
+.claude/settings.json
 .claude/settings.local.json
+.claude/skills/
 .claude/worktrees/
 .agent/
 .agents/

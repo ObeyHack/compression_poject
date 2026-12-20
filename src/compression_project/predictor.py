@@ -6,8 +6,11 @@ is trained on the fly by gradient descent on exactly that cost. The decoder hold
 model, starts it in the same state and repeats the same updates, so both sides always agree on
 the prediction without anything extra being sent.
 
-The file is coded one bit at a time (the eight bits of each byte, most significant first), so
-every prediction is a single number: the probability that the next bit is 1.
+The file is coded one binary decision at a time, so every prediction is a single number: the
+probability that the next bit is 1. A byte is the path from the root of a code tree to its leaf
+(``codetree.py``): either its eight bits, most significant first, or a shorter path for common
+bytes when the encoder measured a tree from the data. "The bits of the current byte seen so
+far" below means the node of the tree that is being decided.
 
 **Inputs.** A few simple predictors each look at a different context, together with the bits
 of the current byte seen so far. Which contexts depends on the layout the encoder found:
@@ -39,8 +42,8 @@ that has held for ten bytes is trusted more than a fresh one). A wrong bit drops
 After the bit is known, each weight takes one gradient step that lowers the coding cost
 ``-log2 p``: ``w_i += rate * (bit - p) * stretch(p_i)``. Inputs that predicted well gain
 weight. When the bit was predicted almost for certain the step is skipped: there is nothing to
-learn from it, and skipping saves time. There is one set of weights for each position inside
-the byte (the bits seen so far).
+learn from it, and skipping saves time. There is one set of weights for each node of the code
+tree (the bits seen so far).
 
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
@@ -49,10 +52,12 @@ and ``high`` agree it is written out and the interval is stretched by 256.
 Everything is integer arithmetic, so the decoder reproduces the encoder exactly on any machine.
 """
 
+from compression_project.codetree import FLAT, build_tree
+
 MASK32 = 0xFFFFFFFF
 TABLE_BITS = 22  # slots shared by every input but the first
 TABLE_MASK = (1 << TABLE_BITS) - 1
-SPREAD = 0x9E3779B1  # odd constant that spreads the partial byte over the table
+SPREAD = 0x9E3779B1  # odd constant that spreads the tree node over the table
 HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
 LIMIT = 15  # visits after which a context stops slowing down its learning
 REPEAT_KEY = 6  # bytes that must repeat before their earlier copy is used as a prediction
@@ -113,7 +118,9 @@ SQUASH, STRETCH = _build_tables()
 STRETCH_OF = [STRETCH[state >> 6] for state in range(1 << 18)]  # stretch of a state's probability
 
 
-def _run(source: bytes, length: int, period: int, distance: int, decoding: bool) -> bytes:
+def _run(
+    source: bytes, length: int, period: int, distance: int, lengths: list[int], decoding: bool
+) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
 
     Encoding reads the bytes of ``source`` and returns the coded bits. Decoding reads the coded
@@ -121,10 +128,11 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
     (see the module docstring); ``period == 0`` means the text inputs.
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
+    codes, child = build_tree(lengths)
     mask, spread = TABLE_MASK, SPREAD
     settled = SETTLED
     text = period == 0
-    t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, partial byte)
+    t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, tree node)
     table = [NEW] * (1 << TABLE_BITS)  # the other inputs share this hashed table
     start = 65536 // (4 if text else 3)
     weights = [[start, start, start, start, 16384] for _ in range(256)]
@@ -135,9 +143,9 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
     seen: dict[int, int] = {}  # the last REPEAT_KEY bytes as one integer -> position after them
     recent = 0  # the last REPEAT_KEY bytes as one integer
     repeat_at = repeat_len = 0  # where the copy continues, and how many bytes it has been right
-    guess = 0  # the byte the copy predicts behind a leading 1, or 0 while there is no prediction
+    guess = 0  # the code of the byte the copy predicts, or 0 while there is no prediction
     repeats = [NEW] * 32  # indexed by (min(repeat_len, 15), predicted bit)
-    j5 = v5 = s5 = expected = trust = 0
+    j5 = v5 = s5 = expected = trust = gl = 0  # gl: length of the guessed code
     if decoding:
         history = out = bytearray()
         coded = source + bytes(4)  # missing bytes read as 0
@@ -161,12 +169,18 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
             b1 = ((phase << 8) | near) << 8
             h2 = (((phase << 8) | far) * HASH2) >> 10
             h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
-        byte = 0 if decoding else source[pos]
-        c0 = 1  # the bits of this byte seen so far, behind a leading 1
-        for shift in (7, 6, 5, 4, 3, 2, 1, 0):
+        if decoding:
+            code = cl = 0  # the code of this byte and its length (known only when encoding)
+        else:
+            code = codes[source[pos]]
+            cl = code.bit_length() - 1
+        node = 1  # the node of the code tree this bit decides
+        depth = 0
+        while node < 256:
+            depth += 1
             # --- predict ---
-            add = c0 * spread
-            j1 = b1 | c0
+            add = node * spread
+            j1 = b1 | node
             j2 = (h2 + add) & mask
             j3 = (h3 + add) & mask
             v1 = t1[j1]
@@ -175,7 +189,7 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
             s1 = stretch[v1]
             s2 = stretch[v2]
             s3 = stretch[v3]
-            w = weights[c0]
+            w = weights[node]
             x = w[0] * s1 + w[1] * s2 + w[2] * s3
             if text:
                 j4 = (h4 + add) & mask
@@ -183,7 +197,7 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                 s4 = stretch[v4]
                 x += w[3] * s4
                 if guess:
-                    expected = (guess >> shift) & 1
+                    expected = (guess >> (gl - depth)) & 1
                     j5 = trust | expected
                     v5 = repeats[j5]
                     s5 = stretch[v5]
@@ -199,7 +213,7 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
             if decoding:
                 bit = 1 if value <= mid else 0
             else:
-                bit = (byte >> shift) & 1
+                bit = (code >> (cl - depth)) & 1
             if bit:
                 high = mid
             else:
@@ -232,8 +246,8 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                         repeats[j5] = after[v5]
             if guess and expected != bit:
                 guess = 0  # the copy was wrong about this byte
-            c0 = (c0 << 1) | bit
-        byte = c0 & 0xFF
+            node = child[(node << 1) | bit]
+        byte = node - 256
         if decoding:
             out.append(byte)
         last4 = ((last4 << 8) | byte) & MASK32
@@ -250,7 +264,8 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                 repeat_len = 1
             seen[recent] = pos + 1
             if repeat_len:
-                guess = history[repeat_at] | 256
+                guess = codes[history[repeat_at]]
+                gl = guess.bit_length() - 1
                 trust = min(repeat_len, 15) << 1
             else:
                 guess = 0
@@ -266,11 +281,24 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
     return bytes(out)
 
 
-def compress(data: bytes, period: int = 0, distance: int = 0) -> bytes:
+def compress(
+    data: bytes, period: int = 0, distance: int = 0, lengths: list[int] | None = None
+) -> bytes:
     """Return the coded bits of ``data`` (the caller stores the length and the layout)."""
-    return _run(data, len(data), period, distance, decoding=False)
+    if lengths is None:
+        lengths = FLAT
+    return _run(data, len(data), period, distance, lengths, decoding=False)
 
 
-def decompress(coded: bytes, start: int, length: int, period: int = 0, distance: int = 0) -> bytes:
+def decompress(
+    coded: bytes,
+    start: int,
+    length: int,
+    period: int = 0,
+    distance: int = 0,
+    lengths: list[int] | None = None,
+) -> bytes:
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
-    return _run(coded[start:], length, period, distance, decoding=True)
+    if lengths is None:
+        lengths = FLAT
+    return _run(coded[start:], length, period, distance, lengths, decoding=True)

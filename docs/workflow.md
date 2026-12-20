@@ -4,6 +4,8 @@
   `Guard main` check). Every merge to `main` gets a `vX.Y.Z` tag.
 - `dev`: integration branch. Working branches are named `feature/<topic>` or `bugfix/<topic>`
   and open pull requests into `dev`.
+- Nothing is merged into `dev` or `main` without the owner explicitly accepting that pull request.
+  Agents open pull requests and stop there.
 - Commits are small (usually one file or less) and each one leaves the code compiling and the
   tests passing. Message format: `compression(<component>): <Capitalized message>`.
 - CI on every pull request: format and lint (ruff), tests (pytest), `ael check --strict`.

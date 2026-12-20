@@ -1,0 +1,19 @@
+name: Guard main
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  only-dev:
+    name: Only dev can merge into main
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ] || [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error::Only the dev branch of this repository can be merged into main (got $HEAD_REPO:$HEAD_REF)."
+            exit 1
+          fi

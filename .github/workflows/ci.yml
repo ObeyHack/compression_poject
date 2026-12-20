@@ -1,0 +1,50 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+permissions:
+  contents: read
+jobs:
+  format:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff format --check .
+      - run: ruff check .
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: pytest -q
+      - run: python scripts/measure.py
+  ael:
+    name: AEL check
+    runs-on: ubuntu-latest
+    env:
+      AEL_VERSION: v0.3.0
+      AEL_SHA256: 77fb50379f891f3ae3923cd16dbd9d64b5da8dfcbc3b19fc58583ac9240c4b4c
+      AEL_NO_DAEMON: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ael
+        run: |
+          asset=ael-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL -o "$asset" "https://github.com/0xff-ai/ael/releases/download/$AEL_VERSION/$asset"
+          echo "$AEL_SHA256  $asset" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$asset" -C "$HOME/.local/bin"
+          rm "$asset"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: ael --version
+      - run: ael check --strict

@@ -1,0 +1,15 @@
+[project]
+name = "compression-project"
+version = "0.0.1"
+description = "Lossless compression project, Elements of Information Theory (HUJI 2026-27)"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

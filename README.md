@@ -18,12 +18,13 @@ You need [uv](https://docs.astral.sh/uv/). Pick a version from the
 uv pip install https://github.com/ObeyHack/compression_poject/releases/download/vX.Y.Z/compression_project-X.Y.Z-py3-none-any.whl
 ```
 
-Or work from source:
+For development, clone the repository and run the install script. It sets up the uv
+environment, downloads the sample files and installs the project tooling:
 
 ```sh
 git clone https://github.com/ObeyHack/compression_poject
 cd compression_poject
-uv sync
+./scripts/install.sh
 ```
 
 ## Use

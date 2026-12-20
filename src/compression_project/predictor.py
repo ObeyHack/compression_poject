@@ -55,8 +55,7 @@ Everything is integer arithmetic, so the decoder reproduces the encoder exactly 
 from compression_project.codetree import FLAT, build_tree
 
 MASK32 = 0xFFFFFFFF
-TABLE_BITS = 22  # slots shared by every input but the first
-TABLE_MASK = (1 << TABLE_BITS) - 1
+TABLE_BITS = 22  # at most this many bits of slots shared by every input but the first
 SPREAD = 0x9E3779B1  # odd constant that spreads the tree node over the table
 HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
 LIMIT = 15  # visits after which a context stops slowing down its learning
@@ -129,11 +128,13 @@ def _run(
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     codes, child = build_tree(lengths)
-    mask, spread = TABLE_MASK, SPREAD
+    # The shared table: about 48 slots per byte, so a short input does not pay for a big table.
+    bits = min(TABLE_BITS, max(16, (length * 48).bit_length()))
+    mask, spread = (1 << bits) - 1, SPREAD
     settled = SETTLED
     text = period == 0
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, tree node)
-    table = [NEW] * (1 << TABLE_BITS)  # the other inputs share this hashed table
+    table = [NEW] * (1 << bits)  # the other inputs share this hashed table
     start = 65536 // (4 if text else 3)
     weights = [[start, start, start, start, 16384] for _ in range(256)]
     low, high = 0, MASK32

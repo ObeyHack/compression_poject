@@ -1,7 +1,7 @@
 """Find hints of a layout in the data, so the predictor can look at the right earlier byte.
 
 Nothing is known about the input in advance, so the layout is measured from the data itself.
-``match_rate(data, d)`` is how often a byte has the same top five bits as the byte ``d``
+The match rate at distance ``d`` is how often a byte has the same top five bits as the byte ``d``
 positions before it. Two layouts leave a mark in it:
 
 - numbers of 2, 4 or 8 bytes: the rate at the width of a number is well above the rate one
@@ -20,34 +20,43 @@ from compression_project.predictor import compress
 
 TEXT = (0, 0)
 SCAN_BYTES = 8192  # how much of the start of the data the row search looks at
-TRIAL_BYTES = 8192  # how much of the start of the data the layouts are tested on
+TRIAL_BYTES = 4096  # how much of the start of the data the layouts are tested on
 PRINTABLE = bytes(range(32, 127)) + b"\t\n\r"
 MAX_ROW = 2048
 
 
-def match_rate(data: bytes, distance: int) -> float:
-    """Fraction of bytes whose top five bits equal those of the byte ``distance`` earlier."""
-    n = len(data) - distance
-    if n <= 0:
-        return 0.0
-    # XOR the data with a shifted copy of itself as two big integers: equal bits become 0.
-    diff = int.from_bytes(data[distance:], "big") ^ int.from_bytes(data[:n], "big")
-    diff &= int.from_bytes(b"\xf8" * n, "big")
-    return diff.to_bytes(n, "big").count(0) / n
+def match_rates(data: bytes, distances: range | tuple[int, ...]) -> list[float]:
+    """For each distance, the fraction of bytes whose top five bits equal those of the byte
+    that far back.
+
+    The data is turned into one big integer. Shifting it by ``d`` bytes and XOR-ing lines every
+    byte up with the byte ``d`` earlier, and a byte that matches in its top five bits becomes 0
+    under the mask.
+    """
+    whole = int.from_bytes(data, "big")
+    mask = int.from_bytes(b"\xf8" * len(data), "big")
+    rates = []
+    for d in distances:
+        n = len(data) - d
+        if n <= 0:
+            rates.append(0.0)
+            continue
+        diff = ((whole >> (8 * d)) ^ whole) & (mask >> (8 * d))
+        rates.append(diff.to_bytes(n, "big").count(0) / n)
+    return rates
 
 
 def hints(data: bytes) -> list[tuple[int, int]]:
     """Layouts worth testing, as ``(period, distance)``: ``(k, k)`` for k-byte numbers and
     ``(1, row length)`` for rows."""
     found = []
+    near = match_rates(data, range(1, 10))  # near[d - 1] is the rate at distance d
     for width in (2, 4, 8):
-        rate = match_rate(data, width)
-        beside = max(match_rate(data, width - 1), match_rate(data, width + 1))
-        if rate > 1.5 * beside:
+        if near[width - 1] > 1.5 * max(near[width - 2], near[width]):
             found.append((width, width))
             break
     head = data[:SCAN_BYTES]
-    rates = [match_rate(head, d) for d in range(16, min(MAX_ROW, len(head) // 4) + 1)]
+    rates = match_rates(head, range(16, min(MAX_ROW, len(head) // 4) + 1))
     if rates:
         typical = sorted(rates)[len(rates) // 2]
         if max(rates) > 1.5 * typical:

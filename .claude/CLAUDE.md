@@ -7,7 +7,10 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
 
 - Never merge or push into `dev` or `main`. Open a pull request, report it, and wait for sean to
   accept that specific change. Passing CI is not approval.
-- Agent files (instructions, skills, hooks) live in `.claude/` only.
+- Keep the repository small. Not tracked: sample data (`data/`), `uv.lock`, and generated agent
+  files (`.claude/skills/`, `.claude/settings.json`). `./scripts/install.sh` recreates all of them:
+  it runs `uv sync`, downloads the samples, installs AEL and its skills and hooks.
+- Agent files live in `.claude/` only. Tracked there: this file and `.claude/docs/`.
 - Notes and documents written by agents (plans, workflow notes, summaries) go in `.claude/docs/`,
   never in `docs/`. `docs/` holds the course material and documents the team writes or asks for.
 - Keep the repository root clean. Code in `src/`, tests in `tests/`, docs in `docs/`, data in
@@ -35,5 +38,5 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   the component is the area touched (`codec`, `tests`, `docs`, `ci`, `ael`, `agent`, `vscode`, ...).
 - CI runs formatting (`ruff format --check`, `ruff check`), tests (`pytest`) and `ael check --strict`.
   Run all three before pushing.
-- AEL: run `ael check` before pushing. Use the `ael-*` skills in `.claude/skills/` when reading or
-  changing the spec in `.ael/`.
+- AEL: run `ael check` before pushing. Use the `ael-*` skills (installed into `.claude/skills/` by
+  `./scripts/install.sh`) when reading or changing the spec in `.ael/`.

@@ -44,3 +44,5 @@ project.zip
 
 # Course sample data: downloaded by scripts/fetch_samples.py
 /data/
+/bench.json
+/bench.md

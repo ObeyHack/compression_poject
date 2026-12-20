@@ -25,7 +25,7 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   Each release publishes the wheel and sdist on the GitHub release.
 - `README.md` only explains how to install and use the package. Keep everything else out of it.
 - Every change must keep `pytest` green (`decode(encode(x)) == x`) and stay under 5 seconds
-  for a 66 KB file. Report sample lengths with `uv run python scripts/measure.py`.
+  for a 66 KB file. Report sample lengths with `uv run python scripts/bench.py`.
 - The team must be able to explain the algorithm: prefer clear code and document the rationale
   in `.claude/docs/` unless sean asks for a document in `docs/`.
 - Branches: name working branches `feature/<topic>` or `bugfix/<topic>`, pull request into `dev`;

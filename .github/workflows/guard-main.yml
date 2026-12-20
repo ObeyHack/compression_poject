@@ -2,6 +2,8 @@ name: Guard main
 on:
   pull_request:
     branches: [main]
+    # "edited" too: the Release PR workflow edits the pull request it opens to start this check.
+    types: [opened, edited, reopened, synchronize]
 permissions: {}
 jobs:
   only-dev:

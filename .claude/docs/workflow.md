@@ -19,6 +19,7 @@
 uv run ruff format . && uv run ruff check .      # formatting and lint
 uv run pytest                                    # round-trip tests
 uv run python scripts/bench.py -v                # lengths, time, change, tree of encoder steps
+uv run python scripts/release_pr.py --minor      # open the dev into main PR with the right title
 uv run compression encode IN OUT                 # command line interface
 uv build                                         # wheel and sdist in dist/
 ael check                                        # spec vs code (see .ael/)
@@ -42,7 +43,8 @@ After changing a bound signature or test, run `ael pin`. Commits that edit `.ael
 ## Versions
 
 The version is chosen in the title of the `dev` into `main` pull request:
-`compression(release): vX.Y.Z <summary>`. Bump Z for fixes and small steps, Y for a new
+`compression(release): vX.Y.Z <summary>`. `scripts/release_pr.py` opens (or retitles) that pull
+request with the next version and the merged pull request titles as the summary. Bump Z for fixes and small steps, Y for a new
 capability, X for the submitted version.
 
 - The `Conventions` check rejects the pull request unless the title has that form and the

@@ -6,6 +6,7 @@ which functions of the package ran, how long each took and how many bytes each r
 using a profiling hook that is switched on only for that call.
 
     uv run python scripts/bench.py                  # one line per sample
+    uv run python scripts/bench.py > lengths.txt    # stdout is only the lengths.txt line
     uv run python scripts/bench.py -v               # plus the tree of steps the encoder took
     uv run python scripts/bench.py -v --decode      # also trace the decoder
     uv run python scripts/bench.py --sample 3       # only Samp3.bin
@@ -17,6 +18,7 @@ an earlier ``--json`` file.
 """
 
 import argparse
+import functools
 import json
 import subprocess
 import sys
@@ -32,6 +34,7 @@ from compression_project import decode, encode
 
 PACKAGE_DIR = str(Path(compression_project.__file__).resolve().parent)
 SAMPLES_DIR = ROOT / "data" / "samples"
+log = functools.partial(print, file=sys.stderr)  # stdout carries only the lengths.txt line
 TIME_LIMIT = 5.0  # seconds, per the guidelines, for encode plus decode of a 66 KB file
 
 
@@ -90,7 +93,7 @@ def print_tree(step: Step, final_hash: int, prefix: str = "") -> None:
         mark = "  ✓ final output" if child.out_hash == final_hash else ""
         branch = "└─ " if last else "├─ "
         line = f"{prefix}{branch}{child.name}"
-        print(f"{line:<44} {child.seconds:8.3f}s  {size}{mark}")
+        log(f"{line:<44} {child.seconds:8.3f}s  {size}{mark}")
         print_tree(child, final_hash, prefix + ("   " if last else "│  "))
 
 
@@ -100,12 +103,12 @@ def print_tree(step: Step, final_hash: int, prefix: str = "") -> None:
 def measure(path: Path, verbose: bool, trace_decode: bool) -> dict:
     data = path.read_bytes()
     if verbose:
-        print(f"\n{path.name}  {len(data):,} bytes")
+        log(f"\n{path.name}  {len(data):,} bytes")
         start = time.perf_counter()
         encoded, tree = trace_call(encode, data)
         print_tree(tree, tree.out_hash)
         if not tree.children:
-            print("└─ (no package functions called inside encode)")
+            log("└─ (no package functions called inside encode)")
         enc_s = time.perf_counter() - start
     else:
         start = time.perf_counter()
@@ -113,7 +116,7 @@ def measure(path: Path, verbose: bool, trace_decode: bool) -> dict:
         enc_s = time.perf_counter() - start
 
     if verbose and trace_decode:
-        print("decode")
+        log("decode")
         start = time.perf_counter()
         decoded, tree = trace_call(decode, encoded)
         print_tree(tree, tree.out_hash)
@@ -196,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.sample:
         paths = [p for p in paths if int(p.stem.removeprefix("Samp")) in args.sample]
     if not paths:
-        print(f"No samples in {args.samples_dir}; run scripts/fetch_samples.py", file=sys.stderr)
+        log(f"No samples in {args.samples_dir}; run scripts/fetch_samples.py")
         return 1
 
     results = [measure(p, args.verbose, args.decode) for p in paths]
@@ -215,18 +218,20 @@ def main(argv: list[str] | None = None) -> int:
         previous = json.loads(args.compare.read_text())
     old = {r["sample"]: r["encoded"] for r in previous["results"]} if previous else {}
 
-    print()
+    log()
     for r in results:
         seconds = r["encode_seconds"] + r["decode_seconds"]
         flags = "" if r["roundtrip"] else "  ROUND TRIP FAILED"
         if seconds > TIME_LIMIT:
             flags += f"  OVER {TIME_LIMIT:.0f}s LIMIT"
         diff = change(r["encoded"], old.get(r["sample"]))
-        print(
+        log(
             f"{r['sample']}: {r['original']:,} -> {r['encoded']:,} bytes"
             f"  {seconds:.2f}s{'  ' + diff if diff else ''}{flags}"
         )
-    print(f"Total: {report['total_original']:,} -> {report['total_encoded']:,} bytes")
+    log(f"Total: {report['total_original']:,} -> {report['total_encoded']:,} bytes")
+
+    print(",".join(str(r["encoded"]) for r in results))
 
     if args.json:
         args.json.write_text(json.dumps(report, indent=2) + "\n")

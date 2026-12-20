@@ -3,8 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from decode import decode
-from encode import encode
+from compression_project import decode, encode
 
 SAMPLES = sorted((Path(__file__).parent.parent / "data" / "samples").glob("Samp*.bin"))
 

@@ -14,8 +14,8 @@ ael.Component("codec") {
 }
 
 impl.Bind(ref.component("codec")) {
-    owns = [impl.glob("src/encode.py"), impl.glob("src/decode.py")]
-    code = [impl.symbol("encode", file="src/encode.py"), impl.symbol("decode", file="src/decode.py")]
+    owns = [impl.glob("src/compression_project/**")]
+    code = [impl.symbol("encode", file="src/compression_project/encode.py"), impl.symbol("decode", file="src/compression_project/decode.py")]
     verified_by = [impl.symbol("test_roundtrip", file="tests/test_roundtrip.py")]
 }
 

@@ -41,6 +41,15 @@ jobs:
           sed -i -E "s/^version = \"[^\"]*\"/version = \"${VERSION#v}\"/" pyproject.toml
           uv build
           ls -l dist
+      - name: Benchmark the release against the previous one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          uv run python scripts/fetch_samples.py
+          # Before this release exists, the latest release is the previous one.
+          gh release download --pattern bench.json --output /tmp/previous.json || true
+          uv run python scripts/bench.py --label "$VERSION" --compare /tmp/previous.json --json bench.json --markdown bench.md
       - name: Publish the GitHub release with the package attached
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,5 +62,7 @@ jobs:
             echo '```sh'
             echo "uv pip install https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/$wheel"
             echo '```'
+            echo
+            cat bench.md
           } > notes.md
-          gh release create "$VERSION" dist/* --verify-tag --title "$VERSION" --notes-file notes.md
+          gh release create "$VERSION" dist/* bench.json --verify-tag --title "$VERSION" --notes-file notes.md

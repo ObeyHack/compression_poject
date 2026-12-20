@@ -19,7 +19,7 @@
 uv run ruff format . && uv run ruff check .      # formatting and lint
 uv run pytest                                    # round-trip tests
 uv run python scripts/measure.py                 # sample lengths, lengths.txt format
-uv run python scripts/bench.py -v                # sizes, entropy, time, tree of encoder steps
+uv run python scripts/bench.py -v                # sizes, time, change, tree of encoder steps
 uv run compression encode IN OUT                 # command line interface
 uv build                                         # wheel and sdist in dist/
 ael check                                        # spec vs code (see .ael/)
@@ -53,6 +53,6 @@ capability, X for the submitted version.
 - The `Tag main` workflow then builds the package with that version and publishes a GitHub
   release with the wheel and sdist attached.
 - Before publishing, it runs `scripts/bench.py` against the previous release's `bench.json`,
-  puts the results table (sizes, change, bits/byte, entropy, time) in the release notes and
+  puts the results table (sizes, change, time) in the release notes and
   attaches the new `bench.json`. The releases are the progress timeline. Every pull request's
   CI summary shows the same table against the latest release.

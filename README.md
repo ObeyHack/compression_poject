@@ -1,13 +1,55 @@
-# compression_poject
+# compression-project
 
-Lossless compression project for Elements of Information Theory (HUJI, 2026-27).
+A lossless file compressor in Python. It exposes two functions:
 
-| Path | Contents |
-|------|----------|
-| `src/` | `encode.py`, `decode.py` (submission entry points) |
-| `tests/` | round-trip tests |
-| `data/samples/` | the four sample files |
-| `docs/` | [course guidelines](docs/guidelines/compression_project_guidelines.pdf) |
-| `scripts/` | measurement helpers |
-| `.claude/` | agent instructions, notes, skills and hooks |
-| `.ael/` | AEL spec ([ael.sh](https://ael.sh)) |
+```python
+def encode(data: bytes) -> bytes: ...
+def decode(encoded: bytes) -> bytes: ...
+```
+
+`decode(encode(data)) == data` for any input.
+
+## Install
+
+You need [uv](https://docs.astral.sh/uv/). Pick a version from the
+[releases page](https://github.com/ObeyHack/compression_poject/releases) and install its wheel:
+
+```sh
+uv pip install https://github.com/ObeyHack/compression_poject/releases/download/vX.Y.Z/compression_project-X.Y.Z-py3-none-any.whl
+```
+
+Or work from source:
+
+```sh
+git clone https://github.com/ObeyHack/compression_poject
+cd compression_poject
+uv sync
+```
+
+## Use
+
+From Python:
+
+```python
+from compression_project import decode, encode
+
+original = open("input.bin", "rb").read()
+encoded = encode(original)
+assert decode(encoded) == original
+```
+
+From the command line:
+
+```sh
+compression encode input.bin output.enc
+compression decode output.enc restored.bin
+```
+
+Inside a source checkout, prefix the commands with `uv run`, for example
+`uv run compression encode input.bin output.enc`.
+
+To run a release without installing it:
+
+```sh
+uvx --from https://github.com/ObeyHack/compression_poject/releases/download/vX.Y.Z/compression_project-X.Y.Z-py3-none-any.whl compression encode input.bin output.enc
+```

@@ -173,7 +173,13 @@ def _run(
             far = history[pos - distance] if pos >= distance else 0
             b1 = ((phase << 8) | near) << 8
             h2 = (((phase << 8) | far) * HASH2) >> 10
-            h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
+            if period == 1:  # rows: the value the left, upper and upper-left neighbours predict
+                corner = history[pos - distance - 1] if pos > distance else 0
+                guide = near + far - corner
+                guide = 0 if guide < 0 else min(guide, 255)
+                h3 = ((guide + 0x9E37) * HASH_WORD) >> 10
+            else:
+                h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
         if decoding:
             code = cl = 0  # the code of this byte and its length (known only when encoding)
         else:

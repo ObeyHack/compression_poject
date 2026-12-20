@@ -2,12 +2,12 @@
   "entities": {
     "component.codec": {
       "signatures": {
-        "src::decode::decode": {
-          "file": "src/decode.py",
+        "src::compression_project::decode::decode": {
+          "file": "src/compression_project/decode.py",
           "signature_hash": "dbff793700cfe800c96f5097e1c9c9567bc9f186a427d27be64e951aff6e34e3"
         },
-        "src::encode::encode": {
-          "file": "src/encode.py",
+        "src::compression_project::encode::encode": {
+          "file": "src/compression_project/encode.py",
           "signature_hash": "52a51f0f227b2b908cc39b0144c3ea25d7d9a8fd03cd398217e33e3ea1348490"
         }
       },

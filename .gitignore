@@ -5,6 +5,7 @@ __pycache__/
 build/
 dist/
 .venv/
+uv.lock
 venv/
 
 # Tool caches
@@ -34,7 +35,12 @@ project.zip
 !.vscode/launch.json
 
 # Agent tooling: only .claude/ is kept in the repo
+.claude/settings.json
 .claude/settings.local.json
+.claude/skills/
 .claude/worktrees/
 .agent/
 .agents/
+
+# Course sample data: downloaded by scripts/fetch_samples.py
+/data/

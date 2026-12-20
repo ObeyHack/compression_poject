@@ -10,16 +10,18 @@
   tests passing. Message format: `compression(<component>): <Capitalized message>`.
 - CI on every pull request: format and lint (ruff), tests (pytest), `ael check --strict`.
 - Keep the repository root clean: code in `src/`, tests in `tests/`, course documents in `docs/`,
-  data in `data/`, helper scripts in `scripts/`.
+  downloaded sample data in `data/` (not tracked), helper scripts in `scripts/`.
 
 ## Commands
 
 ```sh
-python -m pip install -e ".[dev]"   # once
-ruff format . && ruff check .       # formatting and lint
-pytest                              # round-trip tests
-python scripts/measure.py           # sample lengths, lengths.txt format
-ael check                           # spec vs code (see .ael/)
+./scripts/install.sh                             # once: uv env, samples, AEL, skills, hooks
+uv run ruff format . && uv run ruff check .      # formatting and lint
+uv run pytest                                    # round-trip tests
+uv run python scripts/measure.py                 # sample lengths, lengths.txt format
+uv run compression encode IN OUT                 # command line interface
+uv build                                         # wheel and sdist in dist/
+ael check                                        # spec vs code (see .ael/)
 ```
 
 ## AEL
@@ -47,4 +49,5 @@ capability, X for the submitted version.
   version is higher than the latest tag.
 - Merge with a merge commit (the default). Its message contains the title, and the `Tag main`
   workflow reads the version from it and tags the merge commit.
-- No GitHub Releases are published; the deliverable is `project.zip` built for submission.
+- The `Tag main` workflow then builds the package with that version and publishes a GitHub
+  release with the wheel and sdist attached.

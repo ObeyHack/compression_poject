@@ -1,0 +1,55 @@
+name: Release PR
+# After a feature or bugfix pull request merges into dev, open (or update) the dev -> main
+# pull request, titled "compression(release): vX.Y.Z <Summary>" with the version and summary
+# taken from the merged pull request's title.
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency: release-pr
+jobs:
+  release-pr:
+    name: Open the release pull request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or update the dev -> main pull request
+        env:
+          # A token from a person or app makes the new pull request start its checks;
+          # the built-in token works too, but its pull requests start no workflows.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          merged=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "dev")][0] // empty | "\(.number)\t\(.title)"')
+          if [ -z "$merged" ]; then
+            echo "No merged pull request for $SHA; nothing to do."
+            exit 0
+          fi
+          number=${merged%%$'\t'*}
+          title=${merged#*$'\t'}
+          version=$(printf '%s' "$title" | sed -nE 's/^compression\([a-z0-9-]+\): (v[0-9]+\.[0-9]+\.[0-9]+) (.*)$/\1/p')
+          summary=$(printf '%s' "$title" | sed -nE 's/^compression\([a-z0-9-]+\): v[0-9]+\.[0-9]+\.[0-9]+ (.*)$/\1/p')
+          if [ -z "$version" ]; then
+            echo "::warning::PR #$number has no version in its title; release pull request left unchanged."
+            exit 0
+          fi
+          release_title="compression(release): $version $summary"
+          line="- #$number $title"
+
+          existing=$(gh api "repos/$REPO/pulls?state=open&base=main&head=$OWNER:dev" --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            body=$(gh api "repos/$REPO/pulls/$existing" --jq '.body // ""')
+            gh api -X PATCH "repos/$REPO/pulls/$existing" -f title="$release_title" -f body="$body"$'\n'"$line" >/dev/null
+            echo "Updated #$existing: $release_title"
+          else
+            body=$'Opened automatically after a merge into dev.\n\n## Included\n'"$line"
+            if ! url=$(gh api "repos/$REPO/pulls" -f title="$release_title" -f body="$body" -f head=dev -f base=main --jq .html_url); then
+              echo "::error::Could not open the release pull request. Add a RELEASE_TOKEN secret, or allow GitHub Actions to create pull requests (Settings > Actions > General)."
+              exit 1
+            fi
+            echo "Opened $url: $release_title"
+          fi

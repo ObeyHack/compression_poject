@@ -1,11 +1,13 @@
-"""Decoder entry point: the inverse of ``encode``."""
+"""Decoder entry point: the inverse of ``encode`` (the format is described in ``encode.py``)."""
 
 from compression_project.predictor import decompress
 
+STORED, PREDICTED = 0, 1
 
-def read_varint(data: bytes) -> tuple[int, int]:
-    """Return the varint at the start of ``data`` and the number of bytes it used."""
-    n = shift = pos = 0
+
+def read_varint(data: bytes, pos: int) -> tuple[int, int]:
+    """Return the varint that starts at ``data[pos]`` and the position just after it."""
+    n = shift = 0
     while True:
         byte = data[pos]
         pos += 1
@@ -17,5 +19,11 @@ def read_varint(data: bytes) -> tuple[int, int]:
 
 def decode(encoded: bytes) -> bytes:
     """Reconstruct the original bytes from ``encode`` output alone."""
-    length, start = read_varint(encoded)
-    return decompress(encoded, start, length)
+    length, pos = read_varint(encoded, 0)
+    method = encoded[pos]
+    pos += 1
+    if method == STORED:
+        return encoded[pos : pos + length]
+    period, pos = read_varint(encoded, pos)
+    distance, pos = read_varint(encoded, pos)
+    return decompress(encoded, pos, length, period, distance)

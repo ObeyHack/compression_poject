@@ -18,11 +18,9 @@ an earlier ``--json`` file.
 
 import argparse
 import json
-import math
 import subprocess
 import sys
 import time
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,14 +33,6 @@ from compression_project import decode, encode
 PACKAGE_DIR = str(Path(compression_project.__file__).resolve().parent)
 SAMPLES_DIR = ROOT / "data" / "samples"
 TIME_LIMIT = 5.0  # seconds, per the guidelines, for encode plus decode of a 66 KB file
-
-
-def entropy_bits_per_byte(data: bytes) -> float:
-    """Order-0 empirical entropy: the bound for a code that sees each byte on its own."""
-    n = len(data)
-    if n == 0:
-        return 0.0
-    return -sum(c / n * math.log2(c / n) for c in Counter(data).values())
 
 
 # --- Tracing: a tree of the package's function calls, built from a profiling hook ---
@@ -133,15 +123,11 @@ def measure(path: Path, verbose: bool, trace_decode: bool) -> dict:
         decoded = decode(encoded)
         dec_s = time.perf_counter() - start
 
-    h = entropy_bits_per_byte(data)
     return {
         "sample": path.name,
         "original": len(data),
         "encoded": len(encoded),
         "roundtrip": decoded == data,
-        "bits_per_byte": 8 * len(encoded) / len(data) if data else 0.0,
-        "entropy_bits_per_byte": h,
-        "entropy_bound": math.ceil(h * len(data) / 8),
         "encode_seconds": enc_s,
         "decode_seconds": dec_s,
     }
@@ -172,22 +158,22 @@ def markdown(report: dict, previous: dict | None) -> str:
     lines = [
         f"### Compression results ({report['commit'][:7]})",
         "",
-        f"| Sample | Original | Encoded | Change{since} | Bits/byte | Order-0 entropy | Time |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        f"| Sample | Original | Encoded | Change{since} | Time |",
+        "|---|---:|---:|---:|---:|",
     ]
     for r in report["results"]:
         prev = old.get(r["sample"], {}).get("encoded")
         seconds = r["encode_seconds"] + r["decode_seconds"]
         lines.append(
             f"| {r['sample']} | {r['original']:,} | {r['encoded']:,} | {change(r['encoded'], prev)}"
-            f" | {r['bits_per_byte']:.3f} | {r['entropy_bits_per_byte']:.3f} | {seconds:.2f}s |"
+            f" | {seconds:.2f}s |"
         )
     total = report["total_encoded"]
     # Compare totals only over the samples both runs measured.
     common = [old[r["sample"]]["encoded"] for r in report["results"] if r["sample"] in old]
     prev_total = sum(common) if previous and len(common) == len(report["results"]) else None
     lines += [
-        f"| **Total** | {report['total_original']:,} | **{total:,}** | {change(total, prev_total)} | | | |",
+        f"| **Total** | {report['total_original']:,} | **{total:,}** | {change(total, prev_total)} | |",
         "",
         f"`lengths.txt`: `{','.join(str(r['encoded']) for r in report['results'])}`",
     ]
@@ -238,7 +224,6 @@ def main(argv: list[str] | None = None) -> int:
         diff = change(r["encoded"], old.get(r["sample"]))
         print(
             f"{r['sample']}: {r['original']:,} -> {r['encoded']:,} bytes"
-            f"  {r['bits_per_byte']:.3f} bits/byte (order-0 entropy {r['entropy_bits_per_byte']:.3f})"
             f"  {seconds:.2f}s{'  ' + diff if diff else ''}{flags}"
         )
     print(f"Total: {report['total_original']:,} -> {report['total_encoded']:,} bytes")

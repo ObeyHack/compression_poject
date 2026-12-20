@@ -2,10 +2,11 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Measure samples",
+      "name": "Benchmark samples",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/scripts/measure.py",
+      "program": "${workspaceFolder}/scripts/bench.py",
+      "args": ["-v"],
       "console": "integratedTerminal"
     }
   ]

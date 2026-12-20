@@ -1,0 +1,38 @@
+name: Tag main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: tag-main
+jobs:
+  tag:
+    name: Tag untagged main commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag each untagged first-parent commit with the next patch version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$latest" ]; then
+            range=main
+            major=0; minor=0; patch=-1
+          else
+            range="$latest..main"
+            IFS=. read -r major minor patch <<EOF2
+          ${latest#v}
+          EOF2
+          fi
+          for sha in $(git rev-list --first-parent --reverse "$range"); do
+            patch=$((patch + 1))
+            tag="v$major.$minor.$patch"
+            git tag -a "$tag" "$sha" -m "$tag"
+            git push origin "$tag"
+            echo "Tagged $sha as $tag"
+          done

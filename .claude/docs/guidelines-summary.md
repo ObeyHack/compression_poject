@@ -1,6 +1,6 @@
 # Project guidelines
 
-Source: [compression_project_guidelines.pdf](compression_project_guidelines.pdf)
+Source: [compression_project_guidelines.pdf](../../docs/guidelines/compression_project_guidelines.pdf)
 (Elements of Information Theory 26-27, HUJI).
 
 ## Task

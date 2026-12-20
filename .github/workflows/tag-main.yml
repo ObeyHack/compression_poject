@@ -2,37 +2,56 @@ name: Tag main
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: write
 concurrency: tag-main
 jobs:
   tag:
-    name: Tag untagged main commits
+    name: Tag and release the merge
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
-      - name: Tag each untagged first-parent commit with the next patch version
+      - name: Tag the merge commit with the version named in its message
+        id: tag
         run: |
+          # The merge commit of a dev -> main pull request carries the PR title,
+          # "compression(release): vX.Y.Z <summary>", in its message.
+          version=$(git log -1 --format=%B | grep -oE 'compression\(release\): v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if [ -z "$version" ]; then
+            echo "::error::No 'compression(release): vX.Y.Z' found in the merge commit message; nothing tagged."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "::error::Tag $version already exists."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
-          if [ -z "$latest" ]; then
-            range=main
-            major=0; minor=0; patch=-1
-          else
-            range="$latest..main"
-            IFS=. read -r major minor patch <<EOF2
-          ${latest#v}
-          EOF2
-          fi
-          for sha in $(git rev-list --first-parent --reverse "$range"); do
-            patch=$((patch + 1))
-            tag="v$major.$minor.$patch"
-            git tag -a "$tag" "$sha" -m "$tag"
-            git push origin "$tag"
-            echo "Tagged $sha as $tag"
-          done
+          git tag -a "$version" -m "$version"
+          git push origin "$version"
+          echo "Tagged $(git rev-parse --short HEAD) as $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the package with the release version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          sed -i -E "s/^version = \"[^\"]*\"/version = \"${VERSION#v}\"/" pyproject.toml
+          uv build
+          ls -l dist
+      - name: Publish the GitHub release with the package attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          wheel=$(basename dist/*.whl)
+          {
+            echo "Install with uv:"
+            echo
+            echo '```sh'
+            echo "uv pip install https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/$wheel"
+            echo '```'
+          } > notes.md
+          gh release create "$VERSION" dist/* --verify-tag --title "$VERSION" --notes-file notes.md

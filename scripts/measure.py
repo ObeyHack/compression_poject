@@ -7,8 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from decode import decode
-from encode import encode
+from compression_project import decode, encode
 
 lengths = []
 for i in range(1, 5):

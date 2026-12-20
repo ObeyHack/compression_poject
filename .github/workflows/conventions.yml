@@ -2,6 +2,7 @@ name: Conventions
 on:
   pull_request:
     branches: [main, dev]
+    types: [opened, edited, reopened, synchronize]
 permissions:
   contents: read
 jobs:
@@ -26,6 +27,23 @@ jobs:
             echo "::error::Branch '$HEAD_REF' cannot target '$BASE_REF'. Use feature/<topic> or bugfix/<topic> into dev, and only dev into main."
             exit 1
           fi
+      - name: Check release title names a new version
+        if: github.base_ref == 'main'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          version=$(printf '%s' "$PR_TITLE" | sed -nE 's/^compression\(release\): (v[0-9]+\.[0-9]+\.[0-9]+)( .*)?$/\1/p')
+          if [ -z "$version" ]; then
+            echo "::error::A pull request into main must be titled 'compression(release): vX.Y.Z <summary>'."
+            exit 1
+          fi
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          newest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)
+          if [ "$version" = "$latest" ] || [ "$newest" != "$version" ]; then
+            echo "::error::Version $version must be higher than the latest tag $latest."
+            exit 1
+          fi
+          echo "Release version $version (latest tag: ${latest:-none})"
       - name: Check commit messages
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

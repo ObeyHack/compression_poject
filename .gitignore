@@ -1,9 +1,46 @@
+# Python
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+uv.lock
+venv/
+
+# Tool caches
 .pytest_cache/
 .ruff_cache/
-.venv/
-dist/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Submission artifacts (generated from src/ when packaging)
 project.zip
+/lengths.txt
+
+# Secrets and local environment
+.env
+.env.*
+
+# Editors and OS
 .DS_Store
+._*
+.idea/
+*.swp
+# Keep the shared VS Code files, ignore personal ones
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# Agent tooling: only .claude/ is kept in the repo
+.claude/settings.json
 .claude/settings.local.json
+.claude/skills/
+.claude/worktrees/
+.agent/
+.agents/
+
+# Course sample data: downloaded by scripts/fetch_samples.py
+/data/

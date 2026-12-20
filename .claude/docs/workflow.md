@@ -10,16 +10,18 @@
   tests passing. Message format: `compression(<component>): <Capitalized message>`.
 - CI on every pull request: format and lint (ruff), tests (pytest), `ael check --strict`.
 - Keep the repository root clean: code in `src/`, tests in `tests/`, course documents in `docs/`,
-  data in `data/`, helper scripts in `scripts/`.
+  downloaded sample data in `data/` (not tracked), helper scripts in `scripts/`.
 
 ## Commands
 
 ```sh
-python -m pip install -e ".[dev]"   # once
-ruff format . && ruff check .       # formatting and lint
-pytest                              # round-trip tests
-python scripts/measure.py           # sample lengths, lengths.txt format
-ael check                           # spec vs code (see .ael/)
+./scripts/install.sh                             # once: uv env, samples, AEL, skills, hooks
+uv run ruff format . && uv run ruff check .      # formatting and lint
+uv run pytest                                    # round-trip tests
+uv run python scripts/measure.py                 # sample lengths, lengths.txt format
+uv run compression encode IN OUT                 # command line interface
+uv build                                         # wheel and sdist in dist/
+ael check                                        # spec vs code (see .ael/)
 ```
 
 ## AEL
@@ -39,7 +41,13 @@ After changing a bound signature or test, run `ael pin`. Commits that edit `.ael
 
 ## Versions
 
-Every merge into `main` is tagged automatically by the `Tag main` workflow with the next patch
-version (`v0.0.0` is the base commit, `v0.0.1` the baseline). To start a new minor or major
-series, push that tag by hand (for example `v0.1.0`) and the workflow continues from it.
-No GitHub Releases are published; the deliverable is `project.zip` built for submission.
+The version is chosen in the title of the `dev` into `main` pull request:
+`compression(release): vX.Y.Z <summary>`. Bump Z for fixes and small steps, Y for a new
+capability, X for the submitted version.
+
+- The `Conventions` check rejects the pull request unless the title has that form and the
+  version is higher than the latest tag.
+- Merge with a merge commit (the default). Its message contains the title, and the `Tag main`
+  workflow reads the version from it and tags the merge commit.
+- The `Tag main` workflow then builds the package with that version and publishes a GitHub
+  release with the wheel and sdist attached.

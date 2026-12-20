@@ -1,7 +1,6 @@
 """Decoder entry point: the inverse of ``encode``."""
 
-from compression_project.arithmetic import Decoder
-from compression_project.model import AdaptiveModel
+from compression_project.predictor import decompress
 
 
 def read_varint(data: bytes) -> tuple[int, int]:
@@ -19,6 +18,4 @@ def read_varint(data: bytes) -> tuple[int, int]:
 def decode(encoded: bytes) -> bytes:
     """Reconstruct the original bytes from ``encode`` output alone."""
     length, start = read_varint(encoded)
-    decoder = Decoder(encoded, start)
-    model = AdaptiveModel()
-    return bytes(model.decode(decoder) for _ in range(length))
+    return decompress(encoded, start, length)

@@ -38,3 +38,6 @@ project.zip
 .claude/worktrees/
 .agent/
 .agents/
+
+# Course sample data: downloaded by scripts/fetch_samples.py
+/data/

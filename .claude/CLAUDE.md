@@ -19,7 +19,9 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
 - The team must be able to explain the algorithm: prefer clear code and document the rationale
   in `.claude/docs/` unless sean asks for a document in `docs/`.
 - Branches: name working branches `feature/<topic>` or `bugfix/<topic>`, pull request into `dev`;
-  only `dev` merges into `main`; each merge to `main` is tagged `vX.Y.Z`.
+  only `dev` merges into `main`.
+- Releases: title the `dev` into `main` pull request `compression(release): vX.Y.Z <summary>` with a
+  version higher than the latest tag; the merge commit is tagged with it automatically.
 - Commits: small, usually one file or less. Every commit must leave the code compiling and the
   tests passing, so an interface change and the tests it breaks go in the same commit.
 - Commit messages: `compression(<component>): <Message starting with a capital letter>`, where

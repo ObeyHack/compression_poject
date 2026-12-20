@@ -20,6 +20,7 @@ uv run ruff format . && uv run ruff check .      # formatting and lint
 uv run pytest                                    # round-trip tests
 uv run python scripts/bench.py -v                # lengths, time, change, tree of encoder steps
 uv run compression encode IN OUT                 # command line interface
+uv run python scripts/build_site.py --out /tmp/site  # progress site sources (MkDocs)
 uv build                                         # wheel and sdist in dist/
 ael check                                        # spec vs code (see .ael/)
 ```
@@ -64,3 +65,10 @@ capability, X for the submitted version.
   puts the results table (sizes, change, time) in the release notes and
   attaches the new `bench.json`. The releases are the progress timeline. Every pull request's
   CI summary shows the same table against the latest release.
+
+## Progress site
+
+After every release the `Docs site` workflow publishes the plan, the step notes in
+`.claude/docs/branches/` and a results table built from each release's `bench.json` on GitHub
+Pages (`scripts/build_site.py` writes the MkDocs sources). Every branch adds its
+`NN-<topic>.md` step note, so the site grows one page per step.

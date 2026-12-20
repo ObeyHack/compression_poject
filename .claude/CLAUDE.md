@@ -5,6 +5,8 @@ Read `docs/guidelines/README.md` for the task and `docs/workflow.md` for branchi
 
 ## Rules
 
+- Never merge or push into `dev` or `main`. Open a pull request, report it, and wait for sean to
+  accept that specific change. Passing CI is not approval.
 - Agent files (instructions, skills, hooks) live in `.claude/` only.
 - Keep the repository root clean. Code in `src/`, tests in `tests/`, docs in `docs/`, data in
   `data/`, scripts in `scripts/`. Do not add new top-level files without a reason.

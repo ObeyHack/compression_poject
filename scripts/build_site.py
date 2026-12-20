@@ -91,19 +91,19 @@ def build(out: Path, with_results: bool) -> None:
     steps = sorted((DOCS / "branches").glob("*.md"))
     for step in steps:
         shutil.copy(step, pages / "steps" / step.name)
-    (pages / "index.md").write_text(
-        "# Lossless compression project\n\n"
+    # The home page opens with the results table, then links to the plan and the steps.
+    intro = (
         "Elements of Information Theory 26-27, HUJI. The compressor is built one step per branch;\n"
         "each step page explains the idea, how it works, its results and what it leaves to improve.\n\n"
         "- [Plan](plan.md): the steps still to explore\n"
         + "".join(f"- [{title_of(s)}](steps/{s.name})\n" for s in steps)
-        + ("- [Results](results.md): sizes per release\n" if with_results else "")
     )
-    nav = ["  - Home: index.md", "  - Plan: plan.md", "  - Steps:"]
+    table = results_page(releases()).replace("# Results\n", "## Results\n") if with_results else ""
+    (pages / "index.md").write_text(
+        "# Lossless compression project\n\n" + table + "\n## Steps\n\n" + intro
+    )
+    nav = ["  - Results: index.md", "  - Plan: plan.md", "  - Steps:"]
     nav += [f'      - "{title_of(s)}": steps/{s.name}' for s in steps]
-    if with_results:
-        (pages / "results.md").write_text(results_page(releases()))
-        nav.append("  - Results: results.md")
     (out / "mkdocs.yml").write_text(
         "site_name: Compression project progress\n"
         f"repo_url: https://github.com/{REPO}\n"

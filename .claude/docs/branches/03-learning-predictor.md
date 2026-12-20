@@ -71,8 +71,8 @@ File format: the length as a varint, then the coded bits.
 - The inputs only look at the bytes just before. Samp2 is made of 16-bit numbers, Samp4 is an
   image whose rows are 512 pixels (the pixel above is a better hint than the pixel four back),
   and Samp3 has tables of 32-bit numbers. Each needs an input that looks at the right place.
-- Samp3 is mostly JPEG data that no model here can predict, and the predictor still pays about
-  700 bytes over storing it as is.
+- Samp3 is mostly JPEG data (55,678 of its bytes) that no model here can predict. Its gain can
+  only come from the 10 KB of tables in front of it.
 - The final probability is used as it comes out of the neuron. A second small stage that
   corrects it from experience is the usual next gain.
 - The model starts empty. A small built-in prior is the video's main lever and is still unused.

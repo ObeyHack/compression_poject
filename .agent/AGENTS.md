@@ -1,0 +1,20 @@
+# Agent instructions
+
+Lossless compression project (HUJI Elements of Information Theory 26-27).
+Read `docs/guidelines/README.md` for the task and `docs/workflow.md` for branching.
+
+## Rules
+
+- Agent files live in `.agent/`. `.claude/` and `.agents/` mirror it through symlinks; edit `.agent/` only.
+- Keep the repository root clean. Code in `src/`, tests in `tests/`, docs in `docs/`, data in
+  `data/`, scripts in `scripts/`. Do not add new top-level files without a reason.
+- `src/encode.py` and `src/decode.py` are the submission entry points. Their signatures are fixed
+  by the guidelines. Standard library only, since the grader runs them in a plain Python process.
+- Every change must keep `pytest` green (`decode(encode(x)) == x`) and stay under 5 seconds
+  for a 66 KB file. Report sample lengths with `python scripts/measure.py`.
+- The team must be able to explain the algorithm: prefer clear code and document the rationale
+  in `docs/`.
+- Branches: work on a feature branch, pull request into `dev`; only `dev` merges into `main`;
+  each merge to `main` is tagged `vX.Y.Z`.
+- AEL: run `ael check` before pushing. Use the `ael-*` skills in `.agent/skills/` when reading or
+  changing the spec in `.ael/`.

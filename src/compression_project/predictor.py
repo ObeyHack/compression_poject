@@ -15,7 +15,9 @@ far" below means the node of the tree that is being decided.
 **Inputs.** A few simple predictors each look at a different context, together with the bits
 of the current byte seen so far. Which contexts depends on the layout the encoder found:
 
-- text (``period == 0``): the previous 1, 2, 3 and 4 bytes, and the repeat input below;
+- text (``period == 0``): the previous 1, 2 and 3 bytes; the current word (the letters since
+  the last space or punctuation; outside a word this input knows only the tree node, an
+  order-0 view); and the repeat input below;
 - a layout (``period``, ``distance``): the previous byte; the byte ``distance`` positions back
   (the same byte of the previous number, or the pixel above); and both of them without their
   two lowest bits. Each also knows the position inside the number (``pos % period``).
@@ -57,7 +59,8 @@ from compression_project.codetree import FLAT, build_tree
 MASK32 = 0xFFFFFFFF
 TABLE_BITS = 22  # at most this many bits of slots shared by every input but the first
 SPREAD = 0x9E3779B1  # odd constant that spreads the tree node over the table
-HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
+HASH2, HASH3, HASH_WORD = 0x2F0B3A55, 0x6F4F2A13, 0x2545F491  # one odd multiplier per input
+WORD_SEED = 0x5BD1E995  # keeps the empty word away from slot 0
 LIMIT = 15  # visits after which a context stops slowing down its learning
 REPEAT_KEY = 6  # bytes that must repeat before their earlier copy is used as a prediction
 REPEAT_MASK = (1 << (8 * REPEAT_KEY)) - 1
@@ -139,6 +142,7 @@ def _run(
     weights = [[start, start, start, start, 16384] for _ in range(256)]
     low, high = 0, MASK32
     last4 = 0  # the previous four bytes as one integer
+    word = 0  # the letters of the current word, hashed into one integer (0 outside a word)
     j4 = v4 = s4 = 0
     # The repeat input (text only): where the last copy of the recent bytes continues.
     seen: dict[int, int] = {}  # the last REPEAT_KEY bytes as one integer -> position after them
@@ -162,7 +166,7 @@ def _run(
             b1 = (last4 & 0xFF) << 8
             h2 = ((last4 & 0xFFFF) * HASH2) >> 10
             h3 = ((last4 & 0xFFFFFF) * HASH3) >> 10
-            h4 = (last4 * HASH4) >> 10
+            h4 = ((word + WORD_SEED) * HASH_WORD) >> 10
         else:
             phase = pos % period
             near = last4 & 0xFF
@@ -252,6 +256,12 @@ def _run(
         if decoding:
             out.append(byte)
         last4 = ((last4 << 8) | byte) & MASK32
+        if text:
+            lower = byte | 32  # upper case letters as lower case
+            if 97 <= lower <= 122 or byte >= 128:  # a letter (bytes from 128 on: UTF-8 letters)
+                word = (word * HASH2 + lower) & MASK32
+            else:
+                word = 0
         if text:
             # --- follow the copy, or look for one ---
             if guess:

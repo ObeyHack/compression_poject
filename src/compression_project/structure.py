@@ -11,8 +11,9 @@ positions before it. Two layouts leave a mark in it:
   rate, because a value resembles the value above it.
 
 A mark is only a hint, so it is tested: ``find_layout`` compresses the start of the data with
-the text inputs and with each hinted layout, and a layout is used only if it is clearly
-smaller. Written text (mostly printable characters) always gets the text inputs: its lines can
+the text inputs and with each hinted layout, and a layout is used only if it is at least 0.5%
+smaller. The margin is small on purpose: a layout input needs more data to learn than the text
+inputs, so a short test undersells it. Written text (mostly printable characters) always gets the text inputs: its lines can
 look like rows, but it is predicted best from the letters just before.
 """
 
@@ -72,7 +73,7 @@ def find_layout(data: bytes, lengths: list[int] | None = None) -> tuple[int, int
     if len(data.translate(None, PRINTABLE)) < len(data) // 10:
         return TEXT  # written text
     head = data[:TRIAL_BYTES]
-    best, best_size = TEXT, len(compress(head, 0, 0, lengths)) * 0.985  # a layout must win by 1.5%
+    best, best_size = TEXT, len(compress(head, 0, 0, lengths)) * 0.995  # a layout must win by 0.5%
     for layout in hints(data):
         size = len(compress(head, *layout, lengths))
         if size < best_size:

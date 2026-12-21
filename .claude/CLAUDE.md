@@ -19,8 +19,8 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
   -> bytes` and `decode(encoded: bytes) -> bytes` are its public interface; their signatures are
   fixed by the guidelines. Standard library only, since the grader runs them in a plain Python
   process. Do not name a module `compression`: Python 3.14 has a standard library package by that name.
-- The course submission needs `encode.py`, `decode.py` and `lengths.txt` at the top level of
-  `project.zip`, and nothing else: each of the two files holds all the code it needs. Build it
+- The course submission needs `encode.py`, `decode.py`, `lengths.txt` and `names.txt` (the team
+  members) at the top level of `project.zip`, and nothing else: each of the two files holds all the code it needs. Build it
   with `uv run python scripts/build_submission.py`, which joins the package's modules into the
   two files and round-trips the samples through the zip.
 - Use uv: `uv sync`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .`.

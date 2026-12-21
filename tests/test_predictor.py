@@ -68,3 +68,12 @@ def test_stored_blocks_roundtrip(marks):
 def test_stored_block_costs_its_length():
     data = os.urandom(4096 * 3)
     assert len(compress(data, 0, 0, None, [1, 1, 1, 1])) <= len(data) + 8
+
+
+def test_light_roundtrip_and_differs():
+    rng = random.Random(4)
+    words = [b"alpha ", b"beta ", b"gamma ", b"delta "]
+    data = b"".join(rng.choice(words) for _ in range(500))
+    light = compress(data, 0, 0, None, None, True)
+    assert decompress(light, 0, len(data), 0, 0, None, True) == data
+    assert light != compress(data)  # the word input is really left out

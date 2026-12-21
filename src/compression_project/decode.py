@@ -3,7 +3,7 @@
 from compression_project.codetree import FLAT
 from compression_project.predictor import decompress
 
-STORED, PREDICTED = 0, 1
+STORED, PREDICTED, LIGHT = 0, 1, 2
 
 
 def read_varint(data: bytes, pos: int) -> tuple[int, int]:
@@ -29,4 +29,4 @@ def decode(encoded: bytes) -> bytes:
     distance, pos = read_varint(encoded, pos)
     size, pos = read_varint(encoded, pos)
     lengths = list(decompress(encoded[: pos + size], pos, 256)) if size else FLAT
-    return decompress(encoded, pos + size, length, period, distance, lengths)
+    return decompress(encoded, pos + size, length, period, distance, lengths, method == LIGHT)

@@ -14,6 +14,8 @@ from the data, and data that does not compress at all (already compressed, rando
 so the output is never more than a few bytes longer than the input.
 """
 
+from typing import List, Tuple
+
 from compression_project.codetree import FLAT, alphabetic_lengths
 from compression_project.predictor import compress
 from compression_project.structure import find_layout
@@ -31,7 +33,7 @@ def write_varint(n: int) -> bytes:
     return bytes(out)
 
 
-def choose_tree(data: bytes) -> tuple[list[int], bytes]:
+def choose_tree(data: bytes) -> Tuple[List[int], bytes]:
     """The code lengths to use for ``data`` and their coded form (empty for the plain tree).
 
     A tree costs its description (about 30 to 120 bytes) and saves time in proportion to the

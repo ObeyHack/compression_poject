@@ -1,5 +1,6 @@
 """Decoder entry point: the inverse of ``encode`` (the format is described in ``encode.py``)."""
 
+from compression_project.codetree import FLAT
 from compression_project.predictor import decompress
 
 STORED, PREDICTED = 0, 1
@@ -26,4 +27,6 @@ def decode(encoded: bytes) -> bytes:
         return encoded[pos : pos + length]
     period, pos = read_varint(encoded, pos)
     distance, pos = read_varint(encoded, pos)
-    return decompress(encoded, pos, length, period, distance)
+    size, pos = read_varint(encoded, pos)
+    lengths = list(decompress(encoded[: pos + size], pos, 256)) if size else FLAT
+    return decompress(encoded, pos + size, length, period, distance, lengths)

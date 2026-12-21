@@ -103,6 +103,7 @@ def build(out: Path, with_results: bool) -> None:
     pages = out / "docs"
     (pages / "steps").mkdir(parents=True)
     shutil.copy(DOCS / "plan.md", pages / "plan.md")
+    shutil.copy(DOCS / "presentation.md", pages / "presentation.md")
     steps = sorted((DOCS / "branches").glob("*.md"))
     for step in steps:
         shutil.copy(step, pages / "steps" / step.name)
@@ -110,14 +111,20 @@ def build(out: Path, with_results: bool) -> None:
     intro = (
         "Elements of Information Theory 26-27, HUJI. The compressor is built one step per branch;\n"
         "each step page explains the idea, how it works, its results and what it leaves to improve.\n\n"
-        "- [Plan](plan.md): the steps still to explore\n"
+        "- [The submitted compressor, explained](presentation.md)\n"
+        "- [Plan](plan.md): what is submitted, what was explored and what remains\n"
         + "".join(f"- [{title_of(s)}](steps/{s.name})\n" for s in steps)
     )
     table = results_page(releases()).replace("# Results\n", "## Results\n") if with_results else ""
     (pages / "index.md").write_text(
         "# Lossless compression project\n\n" + table + "\n## Steps\n\n" + intro
     )
-    nav = ["  - Results: index.md", "  - Plan: plan.md", "  - Steps:"]
+    nav = [
+        "  - Results: index.md",
+        "  - Explained: presentation.md",
+        "  - Plan: plan.md",
+        "  - Steps:",
+    ]
     nav += [f'      - "{title_of(s)}": steps/{s.name}' for s in steps]
     (out / "mkdocs.yml").write_text(
         "site_name: Compression project progress\n"

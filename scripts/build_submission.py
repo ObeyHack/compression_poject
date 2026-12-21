@@ -1,12 +1,15 @@
 """Build ``project.zip``, the course submission, from the package and check it.
 
 The guidelines ask for ``encode.py``, ``decode.py`` and ``lengths.txt`` at the top level of the
-zip, and allow helper modules next to them. The zip therefore holds::
+zip. The zip holds exactly these three files::
 
-    encode.py              a few lines: defines encode(data) by calling the package
-    decode.py              the same for decode(encoded)
-    lengths.txt            the four sample lengths, "a,b,c,d"
-    compression_project/   the package from src/, unchanged (without the command line tool)
+    encode.py     defines encode(data: bytes) -> bytes, with all the code it needs
+    decode.py     defines decode(encoded: bytes) -> bytes, with all the code it needs
+    lengths.txt   the four sample lengths, "a,b,c,d"
+
+Each of the two Python files stands alone: it is the modules of the package it needs, joined
+one after the other in the order they depend on each other, with the lines that import from
+the package taken out. Nothing else is changed, so the code in the zip is the code in ``src/``.
 
 Before the zip is written it is tested the way a grader would use it. The files are unpacked
 into an empty folder, and for every sample one fresh, plain Python process (no project, no
@@ -29,25 +32,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "compression_project"
 SAMPLES = [ROOT / "data" / "samples" / f"Samp{n}.bin" for n in (1, 2, 3, 4)]
-LEFT_OUT = {"cli.py"}  # the command line tool is not part of the submission
+# The modules each file is made of, in the order they depend on each other (the last one
+# defines the function the course asks for).
+MODULES = {
+    "encode": ("codetree", "predictor", "structure", "encode"),
+    "decode": ("codetree", "predictor", "decode"),
+}
+OWN_IMPORT = "from compression_project."  # these lines are dropped: the code is in the file
 TIME_LIMIT = 5.0  # seconds for encode plus decode of one sample, per the guidelines
 
-# The top-level files. They put their own folder on the import path first, so the package
-# beside them is found however the grader loads them.
-WRAPPER = '''"""{name}() for the course check. The algorithm is in compression_project/."""
+HEADER = '''"""{name}() for the course check, in one file.
 
-import os
-import sys
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from compression_project.{name} import {name} as _{name}  # noqa: E402
-
-
-def {name}({argument}: bytes) -> bytes:
-    return _{name}({argument})
+Built by scripts/build_submission.py from the compression_project package: the modules
+{modules}, one after the other, unchanged except that the imports between
+them are removed. Each part starts with the description of its module.
+"""
 '''
-ARGUMENT = {"encode": "data", "decode": "encoded"}  # the parameter names of the guidelines
 
 # What one fresh process runs: load <folder>/<name>.py by its path, call its function on the
 # bytes of one file and write the result to another.
@@ -64,16 +64,25 @@ with open(target, "wb") as f:
 """
 
 
+def one_file(name: str) -> bytes:
+    """``encode.py`` or ``decode.py``: the modules it needs, joined into one file."""
+    parts = [HEADER.format(name=name, modules=", ".join(f"{m}.py" for m in MODULES[name]))]
+    for module in MODULES[name]:
+        lines = (PACKAGE / f"{module}.py").read_text().splitlines()
+        if any(
+            line.lstrip().startswith(OWN_IMPORT) and line.rstrip().endswith("(") for line in lines
+        ):
+            raise SystemExit(f"{module}.py: an import from the package spans several lines")
+        kept = [line for line in lines if not line.startswith(OWN_IMPORT)]
+        parts.append(
+            f"\n\n# ---------- {module}.py ----------\n\n" + "\n".join(kept).strip() + "\n"
+        )
+    return "".join(parts).encode()
+
+
 def submission_files() -> dict[str, bytes]:
     """The files of the zip without ``lengths.txt``, as ``{name in the zip: content}``."""
-    files = {
-        f"{name}.py": WRAPPER.format(name=name, argument=argument).encode()
-        for name, argument in ARGUMENT.items()
-    }
-    for path in sorted(PACKAGE.glob("*.py")):
-        if path.name not in LEFT_OUT:
-            files[f"compression_project/{path.name}"] = path.read_bytes()
-    return files
+    return {f"{name}.py": one_file(name) for name in MODULES}
 
 
 def call(folder: Path, name: str, source: Path, target: Path) -> float:

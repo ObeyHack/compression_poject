@@ -64,7 +64,7 @@ Their notes are in `.claude/docs/explorations/`; the code is in the tags v0.7.0 
 1. Time the submitted code on a laptop: `uv run python scripts/bench.py`, every sample under
    5 seconds.
 2. Build the submission: `uv run python scripts/build_submission.py` writes `project.zip`
-   (`encode.py`, `decode.py`, `lengths.txt` and the package) after round-tripping the samples
-   through it in fresh Python processes.
+   (only `encode.py`, `decode.py` and `lengths.txt`; each Python file holds all the code it
+   needs) after round-tripping the samples through it in fresh Python processes.
 3. Upload `project.zip` before December 21, 23:59.
 4. Prepare the talk from [the explanation](presentation.md).

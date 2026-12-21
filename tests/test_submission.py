@@ -51,3 +51,27 @@ def test_zip_has_the_required_files_and_works_on_its_own(tmp_path):
         (alone / f"{name}.py").write_bytes((tmp_path / "unpacked" / f"{name}.py").read_bytes())
         program = f"from {name} import {name}; assert callable({name})"
         subprocess.run([sys.executable, "-S", "-c", program], check=True, cwd=alone)
+
+
+def test_files_run_on_old_python():
+    """The grader's Python is not known, so the two files keep to what Python 3.6 understands:
+    its syntax, and type hints that can be evaluated there (``List[int]``, not ``list[int]``)."""
+    import ast
+
+    module = load_script()
+    for name, content in module.submission_files().items():
+        tree = ast.parse(content.decode(), feature_version=(3, 6))
+        hints = []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AnnAssign)):
+                found = [node.returns] if isinstance(node, ast.FunctionDef) else [node.annotation]
+                if isinstance(node, ast.FunctionDef):
+                    found += [a.annotation for a in node.args.args]
+                hints += [h for h in found if h is not None]
+        for hint in hints:
+            for part in ast.walk(hint):
+                assert not isinstance(part, ast.BinOp), f"{name}: 'X | Y' needs Python 3.10"
+                if isinstance(part, ast.Subscript) and isinstance(part.value, ast.Name):
+                    assert part.value.id not in ("list", "tuple", "dict", "set"), (
+                        f"{name}: {part.value.id}[...] needs Python 3.9"
+                    )

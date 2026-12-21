@@ -18,7 +18,8 @@ Read `.claude/docs/guidelines-summary.md` for the task and `.claude/docs/workflo
 - The code is the `compression_project` package in `src/compression_project/`. `encode(data: bytes)
   -> bytes` and `decode(encoded: bytes) -> bytes` are its public interface; their signatures are
   fixed by the guidelines. Standard library only, since the grader runs them in a plain Python
-  process. Do not name a module `compression`: Python 3.14 has a standard library package by that name.
+  process. The grader's Python version is not known, so the codec modules keep to Python 3.6:
+  type hints from `typing` (`List[int]`, `Optional[...]`), no newer syntax. Do not name a module `compression`: Python 3.14 has a standard library package by that name.
 - The course submission needs `encode.py`, `decode.py`, `lengths.txt` and `names.txt` (the team
   members) at the top level of `project.zip`, and nothing else: each of the two files holds all the code it needs. Build it
   with `uv run python scripts/build_submission.py`, which joins the package's modules into the

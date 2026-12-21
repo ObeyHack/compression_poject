@@ -1,12 +1,14 @@
 """Decoder entry point: the inverse of ``encode`` (the format is described in ``encode.py``)."""
 
+from typing import Tuple
+
 from compression_project.codetree import FLAT
 from compression_project.predictor import decompress
 
 STORED, PREDICTED = 0, 1
 
 
-def read_varint(data: bytes, pos: int) -> tuple[int, int]:
+def read_varint(data: bytes, pos: int) -> Tuple[int, int]:
     """Return the varint that starts at ``data[pos]`` and the position just after it."""
     n = shift = 0
     while True:

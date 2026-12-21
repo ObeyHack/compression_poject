@@ -17,6 +17,8 @@ inputs, so a short test undersells it. Written text (mostly printable characters
 look like rows, but it is predicted best from the letters just before.
 """
 
+from math import log2
+
 from compression_project.predictor import compress
 
 TEXT = (0, 0)
@@ -78,3 +80,25 @@ def find_layout(data: bytes, lengths: list[int] | None = None) -> tuple[int, int
         if size < best_size:
             best, best_size = layout, size
     return best
+
+
+def stored_blocks(data: bytes, block: int = 4096, limit: float = 7.9) -> list[int]:
+    """Mark the blocks of ``data`` that look incompressible: 1 where the byte counts of the
+    block have an empirical entropy of at least ``limit`` bits per byte, else 0.
+
+    A block of already compressed data (the inside of a JPEG or a zip file) has nearly uniform
+    byte counts; its empirical entropy over 4096 bytes is about 7.95 bits even when every value
+    is equally likely, while text or numbers stay far below. The predictor cannot code such a
+    block in fewer than 8 bits per byte, and trying costs time and a little size, so it is
+    stored as it is.
+    """
+    marks = []
+    for start in range(0, len(data), block):
+        part = data[start : start + block]
+        n = len(part)
+        if n < block:
+            marks.append(0)  # too short to judge; the predictor handles it
+            continue
+        entropy = -sum(c / n * log2(c / n) for c in (part.count(v) for v in set(part)))
+        marks.append(1 if entropy >= limit else 0)
+    return marks

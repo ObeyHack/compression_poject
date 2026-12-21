@@ -5,7 +5,7 @@ import struct
 
 from compression_project import decode, encode
 from compression_project.predictor import compress, decompress
-from compression_project.structure import TEXT, find_layout, hints
+from compression_project.structure import TEXT, find_layout, hints, stored_blocks
 
 
 def numbers16() -> bytes:
@@ -52,3 +52,10 @@ def test_layouts_roundtrip():
 def test_a_layout_makes_structured_data_smaller():
     data = numbers16()
     assert len(compress(data, 2, 2)) < len(compress(data))
+
+
+def test_stored_blocks_marks_only_incompressible_blocks():
+    text = b"The entropy of a source bounds its compression. " * 90  # 4320 bytes
+    noise = os.urandom(4096 * 2)
+    marks = stored_blocks(text[:4096] + noise + text[:4096] + b"tail")
+    assert marks == [0, 1, 1, 0, 0]

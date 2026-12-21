@@ -16,6 +16,8 @@ smaller. Written text (mostly printable characters) always gets the text inputs:
 look like rows, but it is predicted best from the letters just before.
 """
 
+from typing import List, Optional, Tuple, Union
+
 from compression_project.predictor import compress
 
 TEXT = (0, 0)
@@ -25,7 +27,7 @@ PRINTABLE = bytes(range(32, 127)) + b"\t\n\r"
 MAX_ROW = 2048
 
 
-def match_rates(data: bytes, distances: range | tuple[int, ...]) -> list[float]:
+def match_rates(data: bytes, distances: Union[range, Tuple[int, ...]]) -> List[float]:
     """For each distance, the fraction of bytes whose top five bits equal those of the byte
     that far back.
 
@@ -46,7 +48,7 @@ def match_rates(data: bytes, distances: range | tuple[int, ...]) -> list[float]:
     return rates
 
 
-def hints(data: bytes) -> list[tuple[int, int]]:
+def hints(data: bytes) -> List[Tuple[int, int]]:
     """Layouts worth testing, as ``(period, distance)``: ``(k, k)`` for k-byte numbers and
     ``(1, row length)`` for rows."""
     found = []
@@ -64,7 +66,7 @@ def hints(data: bytes) -> list[tuple[int, int]]:
     return found
 
 
-def find_layout(data: bytes, lengths: list[int] | None = None) -> tuple[int, int]:
+def find_layout(data: bytes, lengths: Optional[List[int]] = None) -> Tuple[int, int]:
     """Return the layout to use for ``data``: ``TEXT`` unless a hinted layout tests clearly better.
 
     ``lengths`` is the code tree the data will be coded with; the test uses it too.

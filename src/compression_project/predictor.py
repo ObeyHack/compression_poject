@@ -52,6 +52,8 @@ and ``high`` agree it is written out and the interval is stretched by 256.
 Everything is integer arithmetic, so the decoder reproduces the encoder exactly on any machine.
 """
 
+from typing import Dict, List, Optional, Tuple
+
 from compression_project.codetree import FLAT, build_tree
 
 MASK32 = 0xFFFFFFFF
@@ -65,7 +67,7 @@ SETTLED = 16  # an error this small (in 1/4096) means the bit was predicted: not
 NEW = 8192 << 4  # a fresh context: probability 1/2, seen 0 times
 
 
-def _build_steps() -> tuple[list[int], list[int]]:
+def _build_steps() -> Tuple[List[int], List[int]]:
     """Tables giving a context's next state after a 0 and after a 1.
 
     A state is ``probability << 4 | visits``: the probability of a 1 in 1/16384 and the number
@@ -85,7 +87,7 @@ def _build_steps() -> tuple[list[int], list[int]]:
 AFTER0, AFTER1 = _build_steps()
 
 
-def _build_tables() -> tuple[list[int], list[int]]:
+def _build_tables() -> Tuple[List[int], List[int]]:
     """Integer tables: ``squash`` on -2047..2047 (index + 2048) and ``stretch`` on 0..4095.
 
     Both work in units of 1/256 for the stretched value and 1/4096 for probabilities. ``squash``
@@ -118,7 +120,7 @@ STRETCH_OF = [STRETCH[state >> 6] for state in range(1 << 18)]  # stretch of a s
 
 
 def _run(
-    source: bytes, length: int, period: int, distance: int, lengths: list[int], decoding: bool
+    source: bytes, length: int, period: int, distance: int, lengths: List[int], decoding: bool
 ) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
 
@@ -141,7 +143,7 @@ def _run(
     last4 = 0  # the previous four bytes as one integer
     j4 = v4 = s4 = 0
     # The repeat input (text only): where the last copy of the recent bytes continues.
-    seen: dict[int, int] = {}  # the last REPEAT_KEY bytes as one integer -> position after them
+    seen: Dict[int, int] = {}  # the last REPEAT_KEY bytes as one integer -> position after them
     recent = 0  # the last REPEAT_KEY bytes as one integer
     repeat_at = repeat_len = 0  # where the copy continues, and how many bytes it has been right
     guess = 0  # the code of the byte the copy predicts, or 0 while there is no prediction
@@ -283,7 +285,7 @@ def _run(
 
 
 def compress(
-    data: bytes, period: int = 0, distance: int = 0, lengths: list[int] | None = None
+    data: bytes, period: int = 0, distance: int = 0, lengths: Optional[List[int]] = None
 ) -> bytes:
     """Return the coded bits of ``data`` (the caller stores the length and the layout)."""
     if lengths is None:
@@ -297,7 +299,7 @@ def decompress(
     length: int,
     period: int = 0,
     distance: int = 0,
-    lengths: list[int] | None = None,
+    lengths: Optional[List[int]] = None,
 ) -> bytes:
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
     if lengths is None:

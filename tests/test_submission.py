@@ -27,7 +27,7 @@ def test_zip_has_the_required_files_and_works_on_its_own(tmp_path):
     with zipfile.ZipFile(output) as archive:
         names = archive.namelist()
         archive.extractall(tmp_path / "unpacked")
-    assert {"encode.py", "decode.py", "lengths.txt"} <= set(names)
+    assert sorted(names) == ["decode.py", "encode.py", "lengths.txt"]
     text = (tmp_path / "unpacked" / "lengths.txt").read_text()
     assert re.fullmatch(r"\d+,\d+,\d+,\d+\n?", text)
     assert [int(n) for n in text.split(",")] == lengths
@@ -42,3 +42,11 @@ def test_zip_has_the_required_files_and_works_on_its_own(tmp_path):
         "data = bytes(range(200)) * 3; assert decode(encode(data)) == data"
     )
     subprocess.run([sys.executable, "-S", "-c", program], check=True, cwd=tmp_path / "unpacked")
+
+    # Each file works with nothing beside it.
+    for name in ("encode", "decode"):
+        alone = tmp_path / f"{name}-alone"
+        alone.mkdir()
+        (alone / f"{name}.py").write_bytes((tmp_path / "unpacked" / f"{name}.py").read_bytes())
+        program = f"from {name} import {name}; assert callable({name})"
+        subprocess.run([sys.executable, "-S", "-c", program], check=True, cwd=alone)

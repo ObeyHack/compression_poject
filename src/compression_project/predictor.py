@@ -19,10 +19,11 @@ of the current byte seen so far. Which contexts depends on the layout the encode
   the last space or punctuation; outside a word this input knows only the tree node, an
   order-0 view); and the repeat input below;
 - a layout (``period``, ``distance``): the previous byte; the byte ``distance`` positions back
-  (the same byte of the previous number, or the pixel above); and both of them without their
-  two lowest bits. Each also knows the position inside the number (``pos % period``). For rows
-  (``period == 1``) the third input is instead the value the neighbours predict: left + up -
-  upper-left, kept inside 0..255 (exact on any plane of brightness).
+  (the same byte of the previous number, or the pixel above); and a predicted value. For rows
+  (``period == 1``) it is the value the neighbours predict: left + up - upper-left (exact on
+  any plane of brightness). For numbers it is the same byte of the last two numbers continued
+  in a straight line: 2 * previous - the one before. Both are kept inside 0..255. Each input
+  also knows the position inside the number (``pos % period``).
 
 Each context owns a probability that is nudged towards every bit that follows it; it moves
 fast when the context is new and more slowly once it has been seen often (step
@@ -180,8 +181,11 @@ def _run(
                 guide = near + far - corner
                 guide = 0 if guide < 0 else min(guide, 255)
                 h3 = ((guide + 0x9E37) * HASH_WORD) >> 10
-            else:
-                h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
+            else:  # numbers: the same byte of the last two numbers continued in a straight line
+                older = history[pos - 2 * distance] if pos >= 2 * distance else 0
+                guide = 2 * far - older
+                guide = 0 if guide < 0 else min(guide, 255)
+                h3 = ((((phase << 8) | guide) + 0x9E37) * HASH_WORD) >> 10
         if decoding:
             code = cl = 0  # the code of this byte and its length (known only when encoding)
         else:

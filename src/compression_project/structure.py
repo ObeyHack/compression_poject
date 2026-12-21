@@ -84,12 +84,13 @@ def hints(data: bytes) -> list[tuple[int, int]]:
 
 
 def find_layout(
-    data: bytes, lengths: list[int] | None = None, light: bool = False
+    data: bytes, lengths: list[int] | None = None, light: bool = False, thin: bool = False
 ) -> tuple[int, int]:
     """Return the layout to use for ``data``: ``TEXT`` unless a hinted layout tests clearly better.
 
-    ``lengths`` is the code tree the data will be coded with and ``light`` whether its text
-    inputs go without the word input; the test uses both too.
+    ``lengths`` is the code tree the data will be coded with, ``light`` whether its text
+    inputs go without the word input and ``thin`` whether layouts get two inputs; the test
+    uses all three too.
     """
     if is_text(data):
         return TEXT
@@ -99,7 +100,7 @@ def find_layout(
         len(compress(head, 0, 0, lengths, None, light)) * 0.995,
     )  # a layout must win by 0.5%
     for layout in hints(data):
-        size = len(compress(head, *layout, lengths))
+        size = len(compress(head, *layout, lengths, None, light, None, thin))
         if size < best_size:
             best, best_size = layout, size
     return best
@@ -116,6 +117,7 @@ def find_parts(
     lengths: list[int] | None = None,
     light: bool = False,
     raw: list[int] | None = None,
+    thin: bool = False,
 ) -> list[tuple[int, int]]:
     """Return a layout for each part of the data, or ``[]`` when ``whole``, the layout chosen
     for the whole file, suits every part.
@@ -157,9 +159,12 @@ def find_parts(
             parts.append(whole)
             continue
         head = part[:PART_TRIAL]
-        best, best_size = whole, len(compress(head, *whole, lengths, None, light)) * PART_MARGIN
+        best, best_size = (
+            whole,
+            len(compress(head, *whole, lengths, None, light, None, thin)) * PART_MARGIN,
+        )
         for layout in candidates:
-            tested = len(compress(head, *layout, lengths, None, light))
+            tested = len(compress(head, *layout, lengths, None, light, None, thin))
             if tested < best_size:
                 best, best_size = layout, tested
             else:

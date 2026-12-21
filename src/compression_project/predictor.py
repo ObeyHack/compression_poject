@@ -20,7 +20,9 @@ of the current byte seen so far. Which contexts depends on the layout the encode
   order-0 view); and the repeat input below;
 - a layout (``period``, ``distance``): the previous byte; the byte ``distance`` positions back
   (the same byte of the previous number, or the pixel above); and both of them without their
-  two lowest bits. Each also knows the position inside the number (``pos % period``).
+  two lowest bits. Each also knows the position inside the number (``pos % period``). For rows
+  (``period == 1``) the third input is instead the value the neighbours predict: left + up -
+  upper-left, kept inside 0..255 (exact on any plane of brightness).
 
 Each context owns a probability that is nudged towards every bit that follows it; it moves
 fast when the context is new and more slowly once it has been seen often (step
@@ -173,7 +175,13 @@ def _run(
             far = history[pos - distance] if pos >= distance else 0
             b1 = ((phase << 8) | near) << 8
             h2 = (((phase << 8) | far) * HASH2) >> 10
-            h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
+            if period == 1:  # rows: the value the left, upper and upper-left neighbours predict
+                corner = history[pos - distance - 1] if pos > distance else 0
+                guide = near + far - corner
+                guide = 0 if guide < 0 else min(guide, 255)
+                h3 = ((guide + 0x9E37) * HASH_WORD) >> 10
+            else:
+                h3 = (((phase << 12) | ((near >> 2) << 6) | (far >> 2)) * HASH3) >> 10
         if decoding:
             code = cl = 0  # the code of this byte and its length (known only when encoding)
         else:

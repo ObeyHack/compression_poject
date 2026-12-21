@@ -1,11 +1,12 @@
 """Build ``project.zip``, the course submission, from the package and check it.
 
 The guidelines ask for ``encode.py``, ``decode.py`` and ``lengths.txt`` at the top level of the
-zip. The zip holds exactly these three files::
+zip, and the course staff also asked for ``names.txt``. The zip holds exactly these four files::
 
     encode.py     defines encode(data: bytes) -> bytes, with all the code it needs
     decode.py     defines decode(encoded: bytes) -> bytes, with all the code it needs
     lengths.txt   the four sample lengths, "a,b,c,d"
+    names.txt     the team members, one name per line
 
 Each of the two Python files stands alone: it is the modules of the package it needs, joined
 one after the other in the order they depend on each other, with the lines that import from
@@ -19,6 +20,7 @@ and decodes. The result must equal the sample and stay inside the time limit. Th
 
     uv run python scripts/build_submission.py                 # writes project.zip
     uv run python scripts/build_submission.py -o /tmp/p.zip   # somewhere else
+    uv run python scripts/build_submission.py --name "A B" --name "C D"   # other team members
 """
 
 import argparse
@@ -38,6 +40,7 @@ MODULES = {
     "encode": ("codetree", "predictor", "structure", "encode"),
     "decode": ("codetree", "predictor", "decode"),
 }
+NAMES = ["Sean Cherny"]  # the team, written to names.txt
 OWN_IMPORT = "from compression_project."  # these lines are dropped: the code is in the file
 TIME_LIMIT = 5.0  # seconds for encode plus decode of one sample, per the guidelines
 
@@ -113,7 +116,7 @@ def check(folder: Path, samples: list[Path], work: Path) -> list[int]:
     return lengths
 
 
-def build(output: Path, samples: list[Path]) -> list[int]:
+def build(output: Path, samples: list[Path], names: list[str] = NAMES) -> list[int]:
     """Check the submission files on ``samples`` and write them to ``output``."""
     missing = [str(path) for path in samples if not path.exists()]
     if missing:
@@ -127,6 +130,7 @@ def build(output: Path, samples: list[Path]) -> list[int]:
             (folder / name).write_bytes(content)
         lengths = check(folder, samples, work)
     files["lengths.txt"] = (",".join(map(str, lengths)) + "\n").encode()
+    files["names.txt"] = "\n".join(names).encode()  # no newline after the last name
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in files.items():
             # A fixed date, so the same code always gives the same zip.
@@ -137,8 +141,9 @@ def build(output: Path, samples: list[Path]) -> list[int]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("-o", "--output", type=Path, default=ROOT / "project.zip")
+    parser.add_argument("--name", action="append", help="a team member; repeat for each one")
     args = parser.parse_args()
-    lengths = build(args.output, SAMPLES)
+    lengths = build(args.output, SAMPLES, args.name or NAMES)
     print(f"Total: {sum(lengths):,} bytes")
     print(f"Wrote {args.output} (lengths.txt: {','.join(map(str, lengths))})")
 

@@ -27,7 +27,8 @@ def test_zip_has_the_required_files_and_works_on_its_own(tmp_path):
     with zipfile.ZipFile(output) as archive:
         names = archive.namelist()
         archive.extractall(tmp_path / "unpacked")
-    assert sorted(names) == ["decode.py", "encode.py", "lengths.txt"]
+    assert sorted(names) == ["decode.py", "encode.py", "lengths.txt", "names.txt"]
+    assert (tmp_path / "unpacked" / "names.txt").read_bytes() == b"Sean Cherny"
     text = (tmp_path / "unpacked" / "lengths.txt").read_text()
     assert re.fullmatch(r"\d+,\d+,\d+,\d+\n?", text)
     assert [int(n) for n in text.split(",")] == lengths

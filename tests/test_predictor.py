@@ -30,3 +30,21 @@ def test_learns_structure_longer_than_one_byte():
     data = b"".join(rng.choice(words) for _ in range(2000))
     # Two bits of choice per word of 5 to 6 bytes: far below one bit per byte.
     assert len(compress(data)) < len(data) // 8
+
+
+def test_repeated_passage_costs_little_the_second_time():
+    rng = random.Random(2)
+    letters = b"abcdefghijklmnopqrstuvwxyz "
+    passage = bytes(rng.choice(letters) for _ in range(3000))
+    once = len(compress(passage))
+    twice = len(compress(passage + passage))
+    assert twice < once + 100
+    assert decompress(compress(passage + passage), 0, 6000) == passage + passage
+
+
+def test_repeat_that_breaks_off_still_roundtrips():
+    rng = random.Random(3)
+    passage = bytes(rng.choice(b"abcdef ") for _ in range(400))
+    # Copies that agree for a while and then differ exercise dropping and finding a copy.
+    data = b"".join(passage[: rng.randrange(8, 400)] + b"#" for _ in range(40))
+    assert decompress(compress(data), 0, len(data)) == data

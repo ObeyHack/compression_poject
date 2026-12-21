@@ -12,7 +12,7 @@ every prediction is a single number: the probability that the next bit is 1.
 **Inputs.** A few simple predictors each look at a different context, together with the bits
 of the current byte seen so far. Which contexts depends on the layout the encoder found:
 
-- text (``period == 0``): the previous 1, 2, 3 and 4 bytes;
+- text (``period == 0``): the previous 1, 2, 3 and 4 bytes, and the repeat input below;
 - a layout (``period``, ``distance``): the previous byte; the byte ``distance`` positions back
   (the same byte of the previous number, or the pixel above); and both of them without their
   two lowest bits. Each also knows the position inside the number (``pos % period``).
@@ -23,6 +23,14 @@ fast when the context is new and more slowly once it has been seen often (step
 hashed table, where two contexts landing on the same slot is rare and only costs a slightly
 worse prediction, never correctness.
 
+**Repeat input.** Text repeats itself: names, phrases, markup. This is the Lempel-Ziv idea,
+used as a prediction instead of a pointer. A dictionary remembers where the last
+``REPEAT_KEY`` bytes were seen before. When they come up again, the byte that followed them
+last time is taken as a guess for the next byte, and the copy is followed for as long as it
+keeps being right. The input's probability says how far to trust the guess; it is learned
+like the others, separately for each number of bytes the copy has been right so far (a copy
+that has held for ten bytes is trusted more than a fresh one). A wrong bit drops the copy.
+
 **Mixing.** The probabilities are combined by a one-neuron network. With
 ``stretch(p) = ln(p / (1 - p))`` and ``squash`` its inverse (the logistic function)::
 
@@ -31,7 +39,8 @@ worse prediction, never correctness.
 After the bit is known, each weight takes one gradient step that lowers the coding cost
 ``-log2 p``: ``w_i += rate * (bit - p) * stretch(p_i)``. Inputs that predicted well gain
 weight. When the bit was predicted almost for certain the step is skipped: there is nothing to
-learn from it, and skipping saves time. There is one set of weights for each position inside the byte (the bits seen so far).
+learn from it, and skipping saves time. There is one set of weights for each position inside
+the byte (the bits seen so far).
 
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
@@ -46,6 +55,8 @@ TABLE_MASK = (1 << TABLE_BITS) - 1
 SPREAD = 0x9E3779B1  # odd constant that spreads the partial byte over the table
 HASH2, HASH3, HASH4 = 0x2F0B3A55, 0x6F4F2A13, 0x3C6EF372  # one odd multiplier per order
 LIMIT = 15  # visits after which a context stops slowing down its learning
+REPEAT_KEY = 6  # bytes that must repeat before their earlier copy is used as a prediction
+REPEAT_MASK = (1 << (8 * REPEAT_KEY)) - 1
 SETTLED = 16  # an error this small (in 1/4096) means the bit was predicted: nothing to learn
 NEW = 8192 << 4  # a fresh context: probability 1/2, seen 0 times
 
@@ -116,10 +127,17 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, partial byte)
     table = [NEW] * (1 << TABLE_BITS)  # the other inputs share this hashed table
     start = 65536 // (4 if text else 3)
-    weights = [[start] * 4 for _ in range(256)]
+    weights = [[start, start, start, start, 16384] for _ in range(256)]
     low, high = 0, MASK32
     last4 = 0  # the previous four bytes as one integer
     j4 = v4 = s4 = 0
+    # The repeat input (text only): where the last copy of the recent bytes continues.
+    seen: dict[int, int] = {}  # the last REPEAT_KEY bytes as one integer -> position after them
+    recent = 0  # the last REPEAT_KEY bytes as one integer
+    repeat_at = repeat_len = 0  # where the copy continues, and how many bytes it has been right
+    guess = 0  # the byte the copy predicts behind a leading 1, or 0 while there is no prediction
+    repeats = [NEW] * 32  # indexed by (min(repeat_len, 15), predicted bit)
+    j5 = v5 = s5 = expected = trust = 0
     if decoding:
         history = out = bytearray()
         coded = source + bytes(4)  # missing bytes read as 0
@@ -164,6 +182,12 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                 v4 = table[j4]
                 s4 = stretch[v4]
                 x += w[3] * s4
+                if guess:
+                    expected = (guess >> shift) & 1
+                    j5 = trust | expected
+                    v5 = repeats[j5]
+                    s5 = stretch[v5]
+                    x += w[4] * s5
             x >>= 16
             if x > 2047:
                 x = 2047
@@ -203,11 +227,33 @@ def _run(source: bytes, length: int, period: int, distance: int, decoding: bool)
                 if text:
                     w[3] += (s4 * err) >> 10
                     table[j4] = after[v4]
+                    if guess:
+                        w[4] += (s5 * err) >> 10
+                        repeats[j5] = after[v5]
+            if guess and expected != bit:
+                guess = 0  # the copy was wrong about this byte
             c0 = (c0 << 1) | bit
         byte = c0 & 0xFF
         if decoding:
             out.append(byte)
         last4 = ((last4 << 8) | byte) & MASK32
+        if text:
+            # --- follow the copy, or look for one ---
+            if guess:
+                repeat_len += 1
+                repeat_at += 1
+            else:
+                repeat_len = 0
+            recent = ((recent << 8) | byte) & REPEAT_MASK
+            if not repeat_len and recent in seen:
+                repeat_at = seen[recent]
+                repeat_len = 1
+            seen[recent] = pos + 1
+            if repeat_len:
+                guess = history[repeat_at] | 256
+                trust = min(repeat_len, 15) << 1
+            else:
+                guess = 0
 
     if decoding:
         return bytes(out)

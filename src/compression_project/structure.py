@@ -66,15 +66,21 @@ def hints(data: bytes) -> list[tuple[int, int]]:
     return found
 
 
-def find_layout(data: bytes, lengths: list[int] | None = None) -> tuple[int, int]:
+def find_layout(
+    data: bytes, lengths: list[int] | None = None, light: bool = False
+) -> tuple[int, int]:
     """Return the layout to use for ``data``: ``TEXT`` unless a hinted layout tests clearly better.
 
-    ``lengths`` is the code tree the data will be coded with; the test uses it too.
+    ``lengths`` is the code tree the data will be coded with and ``light`` whether its text
+    inputs go without the word input; the test uses both too.
     """
     if len(data.translate(None, PRINTABLE)) < len(data) // 10:
         return TEXT  # written text
     head = data[:TRIAL_BYTES]
-    best, best_size = TEXT, len(compress(head, 0, 0, lengths)) * 0.995  # a layout must win by 0.5%
+    best, best_size = (
+        TEXT,
+        len(compress(head, 0, 0, lengths, None, light)) * 0.995,
+    )  # a layout must win by 0.5%
     for layout in hints(data):
         size = len(compress(head, *layout, lengths))
         if size < best_size:

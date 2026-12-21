@@ -55,6 +55,13 @@ block is stored: then its bytes are coded as eight even decisions each (exactly 
 byte) and the inputs are not consulted. The encoder chooses (``structure.stored_blocks``); the
 probability of a stored block is learned like any context.
 
+**Work budget.** The time goes into the decisions: each one asks every input. The encoder
+knows the number of decisions before it starts (the code lengths times the byte counts, the
+average code length of the course), so it can tell which inputs it can afford. Data that
+needs many decisions per byte with the text inputs (program files, databases) is coded
+``light``, without the word input: such data has no words, so the input adds little there
+and costs a fifth of the time.
+
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
 and ``high`` agree it is written out and the interval is stretched by 256.
@@ -167,13 +174,15 @@ def _run(
     distance: int,
     lengths: list[int],
     raw: list[int],
+    light: bool,
     decoding: bool,
 ) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
 
     Encoding reads the bytes of ``source`` and returns the coded bits. Decoding reads the coded
     bits in ``source`` and returns the bytes. ``period`` and ``distance`` choose the inputs
-    (see the module docstring); ``period == 0`` means the text inputs.
+    (see the module docstring); ``period == 0`` means the text inputs, and ``light`` leaves the
+    word input out of them.
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     codes, child = build_tree(lengths)
@@ -182,6 +191,7 @@ def _run(
     mask, spread = (1 << bits) - 1, SPREAD
     settled = SETTLED
     text = period == 0
+    words = text and not light  # the word input is in use
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, tree node)
     table = [NEW] * (1 << bits)  # the other inputs share this hashed table
     start = 65536 // (4 if text else 3)
@@ -281,17 +291,17 @@ def _run(
                 s3 = stretch[v3]
                 w = weights[node]
                 x = w[0] * s1 + w[1] * s2 + w[2] * s3
-                if text:
+                if words:
                     j4 = (h4 + add) & mask
                     v4 = table[j4]
                     s4 = stretch[v4]
                     x += w[3] * s4
-                    if guess:
-                        expected = (guess >> (gl - depth)) & 1
-                        j5 = trust | expected
-                        v5 = repeats[j5]
-                        s5 = stretch[v5]
-                        x += w[4] * s5
+                if guess:
+                    expected = (guess >> (gl - depth)) & 1
+                    j5 = trust | expected
+                    v5 = repeats[j5]
+                    s5 = stretch[v5]
+                    x += w[4] * s5
                 x >>= 16
                 if x > 2047:
                     x = 2047
@@ -328,12 +338,12 @@ def _run(
                     t1[j1] = after[v1]
                     table[j2] = after[v2]
                     table[j3] = after[v3]
-                    if text:
+                    if words:
                         w[3] += (s4 * err) >> 10
                         table[j4] = after[v4]
-                        if guess:
-                            w[4] += (s5 * err) >> 10
-                            repeats[j5] = after[v5]
+                    if guess:
+                        w[4] += (s5 * err) >> 10
+                        repeats[j5] = after[v5]
                 if guess and expected != bit:
                     guess = 0  # the copy was wrong about this byte
                 node = child[(node << 1) | bit]
@@ -341,7 +351,7 @@ def _run(
         if decoding:
             out.append(byte)
         last4 = ((last4 << 8) | byte) & MASK32
-        if text:
+        if words:
             lower = byte | 32  # upper case letters as lower case
             if 97 <= lower <= 122 or byte >= 128:  # a letter (bytes from 128 on: UTF-8 letters)
                 word = (word * HASH2 + lower) & MASK32
@@ -383,8 +393,12 @@ def compress(
     distance: int = 0,
     lengths: list[int] | None = None,
     raw: list[int] | None = None,
+    light: bool = False,
 ) -> bytes:
     """Return the coded bits of ``data`` (the caller stores the length and the layout).
+
+    ``light`` leaves the word input out of the text inputs (see "Work budget" in the module
+    docstring); the caller stores it too.
 
     ``raw`` marks, for each block of 4096 bytes, whether it is stored as it is (1) or predicted
     (0); the marks are coded in the bits, so ``decompress`` does not need them.
@@ -393,7 +407,7 @@ def compress(
         lengths = FLAT
     if raw is None:
         raw = [0] * ((len(data) >> BLOCK_BITS) + 1)
-    return _run(data, len(data), period, distance, lengths, raw, decoding=False)
+    return _run(data, len(data), period, distance, lengths, raw, light, decoding=False)
 
 
 def decompress(
@@ -403,8 +417,9 @@ def decompress(
     period: int = 0,
     distance: int = 0,
     lengths: list[int] | None = None,
+    light: bool = False,
 ) -> bytes:
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
     if lengths is None:
         lengths = FLAT
-    return _run(coded[start:], length, period, distance, lengths, [], decoding=True)
+    return _run(coded[start:], length, period, distance, lengths, [], light, decoding=True)

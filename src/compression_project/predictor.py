@@ -55,6 +55,11 @@ block is stored: then its bytes are coded as eight even decisions each (exactly 
 byte) and the inputs are not consulted. The encoder chooses (``structure.stored_blocks``); the
 probability of a stored block is learned like any context.
 
+**Parts.** A file can hold more than one kind of data (text, then a table, then an image).
+The caller may give a layout for each part of ``PART`` bytes; the predictor switches inputs
+at the part boundaries and keeps everything it has learned. The text inputs and the layout
+inputs have their own sets of weights, so one does not disturb the other.
+
 **Work budget.** The time goes into the decisions: each one asks every input. The encoder
 knows the number of decisions before it starts (the code lengths times the byte counts, the
 average code length of the course), so it can tell which inputs it can afford. Data that
@@ -81,6 +86,8 @@ REPEAT_KEY = 6  # bytes that must repeat before their earlier copy is used as a 
 REPEAT_MASK = (1 << (8 * REPEAT_KEY)) - 1
 BLOCK_BITS = 12  # blocks of 4096 bytes can be stored as they are
 BLOCK_MASK = (1 << BLOCK_BITS) - 1
+PART_BITS = 14  # each part of 16384 bytes can have its own layout
+PART_MASK = (1 << PART_BITS) - 1
 SETTLED = 16  # an error this small (in 1/4096) means the bit was predicted: nothing to learn
 NEW = 8192 << 4  # a fresh context: probability 1/2, seen 0 times
 
@@ -175,6 +182,7 @@ def _run(
     lengths: list[int],
     raw: list[int],
     light: bool,
+    parts: list[tuple[int, int]],
     decoding: bool,
 ) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
@@ -182,7 +190,7 @@ def _run(
     Encoding reads the bytes of ``source`` and returns the coded bits. Decoding reads the coded
     bits in ``source`` and returns the bytes. ``period`` and ``distance`` choose the inputs
     (see the module docstring); ``period == 0`` means the text inputs, and ``light`` leaves the
-    word input out of them.
+    word input out of them. ``parts``, when not empty, gives the layout of each part instead.
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     codes, child = build_tree(lengths)
@@ -194,8 +202,10 @@ def _run(
     words = text and not light  # the word input is in use
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, tree node)
     table = [NEW] * (1 << bits)  # the other inputs share this hashed table
-    start = 65536 // (4 if text else 3)
-    weights = [[start, start, start, start, 16384] for _ in range(256)]
+    # One set of weights per tree node, for the text inputs and for the layout inputs.
+    text_weights = [[16384, 16384, 16384, 16384, 16384] for _ in range(256)]
+    layout_weights = [[21845, 21845, 21845, 0, 0] for _ in range(256)]
+    weights = text_weights if text else layout_weights
     low, high = 0, MASK32
     last4 = 0  # the previous four bytes as one integer
     word = 0  # the letters of the current word, hashed into one integer (0 outside a word)
@@ -220,6 +230,13 @@ def _run(
     stored = 0
 
     for pos in range(length):
+        if parts and pos & PART_MASK == 0:  # a new part: switch to its layout
+            period, distance = parts[pos >> PART_BITS]
+            text = period == 0
+            words = text and not light
+            weights = text_weights if text else layout_weights
+            if not text:
+                guess = repeat_len = 0  # the repeat input belongs to the text inputs
         # --- contexts for this byte ---
         if text:
             b1 = (last4 & 0xFF) << 8
@@ -394,11 +411,13 @@ def compress(
     lengths: list[int] | None = None,
     raw: list[int] | None = None,
     light: bool = False,
+    parts: list[tuple[int, int]] | None = None,
 ) -> bytes:
     """Return the coded bits of ``data`` (the caller stores the length and the layout).
 
     ``light`` leaves the word input out of the text inputs (see "Work budget" in the module
-    docstring); the caller stores it too.
+    docstring); the caller stores it too. ``parts`` gives a layout for each part of ``PART``
+    bytes in place of ``period`` and ``distance`` (see "Parts"); the caller stores it as well.
 
     ``raw`` marks, for each block of 4096 bytes, whether it is stored as it is (1) or predicted
     (0); the marks are coded in the bits, so ``decompress`` does not need them.
@@ -407,7 +426,7 @@ def compress(
         lengths = FLAT
     if raw is None:
         raw = [0] * ((len(data) >> BLOCK_BITS) + 1)
-    return _run(data, len(data), period, distance, lengths, raw, light, decoding=False)
+    return _run(data, len(data), period, distance, lengths, raw, light, parts or [], False)
 
 
 def decompress(
@@ -418,8 +437,9 @@ def decompress(
     distance: int = 0,
     lengths: list[int] | None = None,
     light: bool = False,
+    parts: list[tuple[int, int]] | None = None,
 ) -> bytes:
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
     if lengths is None:
         lengths = FLAT
-    return _run(coded[start:], length, period, distance, lengths, [], light, decoding=True)
+    return _run(coded[start:], length, period, distance, lengths, [], light, parts or [], True)

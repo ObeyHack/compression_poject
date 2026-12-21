@@ -3,8 +3,9 @@
 Format (varints: 7 bits per byte, high bit set on all but the last byte):
 
 - the input length;
-- one method byte: ``STORED`` (the input follows as it is) or ``PREDICTED``;
-- for ``PREDICTED``: the layout as two varints (``period`` and ``distance``, see
+- one method byte: ``STORED`` (the input follows as it is), ``PREDICTED`` or ``LIGHT``
+  (predicted without the word input, for data that needs many decisions per byte);
+- for ``PREDICTED`` and ``LIGHT``: the layout as two varints (``period`` and ``distance``, see
   ``structure.py``); the code tree (``codetree.py``) as a varint size followed by its code
   lengths, coded with the text inputs of the predictor (size 0: the plain eight-bit tree);
   then the bits written by the learning predictor (``predictor.py``), which also carry, for
@@ -19,8 +20,9 @@ from compression_project.codetree import FLAT, alphabetic_lengths
 from compression_project.predictor import compress
 from compression_project.structure import find_layout, stored_blocks
 
-STORED, PREDICTED = 0, 1
+STORED, PREDICTED, LIGHT = 0, 1, 2
 TREE_LIMIT = 7  # use a code tree only if it saves at least one decision in eight
+WORK_LIMIT = 6  # above this many decisions per byte the text inputs go without the word input
 
 
 def write_varint(n: int) -> bytes:
@@ -32,26 +34,26 @@ def write_varint(n: int) -> bytes:
     return bytes(out)
 
 
-def choose_tree(data: bytes) -> tuple[list[int], bytes]:
-    """The code lengths to use for ``data`` and their coded form (empty for the plain tree).
+def choose_tree(data: bytes) -> tuple[list[int], bytes, bool]:
+    """The code lengths to use for ``data``, their coded form (empty for the plain tree) and
+    whether the data needs more than ``WORK_LIMIT`` decisions per byte.
 
     A tree costs its description (about 30 to 120 bytes) and saves time in proportion to the
     decisions it removes, so it is used only when the average code length is short enough.
     """
     lengths = alphabetic_lengths(data)
-    if not data or sum(
-        lengths[value] * data.count(value) for value in set(data)
-    ) > TREE_LIMIT * len(data):
-        return FLAT, b""
-    return lengths, compress(bytes(lengths))
+    decisions = sum(lengths[value] * data.count(value) for value in set(data))
+    if not data or decisions > TREE_LIMIT * len(data):
+        return FLAT, b"", True
+    return lengths, compress(bytes(lengths)), decisions > WORK_LIMIT * len(data)
 
 
 def encode(data: bytes) -> bytes:
     """Return the complete compressed file for ``data``."""
-    lengths, tree = choose_tree(data)
-    period, distance = find_layout(data, lengths)
-    coded = compress(data, period, distance, lengths, stored_blocks(data))
-    body = bytes([PREDICTED]) + write_varint(period) + write_varint(distance)
+    lengths, tree, light = choose_tree(data)
+    period, distance = find_layout(data, lengths, light)
+    coded = compress(data, period, distance, lengths, stored_blocks(data), light)
+    body = bytes([LIGHT if light else PREDICTED]) + write_varint(period) + write_varint(distance)
     body += write_varint(len(tree)) + tree + coded
     if len(body) > len(data):
         body = bytes([STORED]) + data

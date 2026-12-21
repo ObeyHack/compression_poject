@@ -77,3 +77,15 @@ def test_light_roundtrip_and_differs():
     light = compress(data, 0, 0, None, None, True)
     assert decompress(light, 0, len(data), 0, 0, None, True) == data
     assert light != compress(data)  # the word input is really left out
+
+
+def test_parts_switch_the_layout_inside_the_data():
+    rng = random.Random(8)
+    words = [b"alpha ", b"beta ", b"gamma ", b"delta "]
+    text = b"".join(rng.choice(words) for _ in range(4000))[:16384]
+    numbers = b"".join((1000 + 3 * i + rng.randint(0, 2)).to_bytes(4, "big") for i in range(4096))
+    data = text + numbers
+    parts = [(0, 0), (4, 4)]
+    coded = compress(data, 0, 0, None, None, False, parts)
+    assert decompress(coded, 0, len(data), 0, 0, None, False, parts) == data
+    assert len(coded) < len(compress(data)) * 0.8  # one layout for both halves is far worse

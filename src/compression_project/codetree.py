@@ -19,10 +19,12 @@ The decoder must have the same tree before it starts, so the encoder sends the c
 the model, then the data coded with it.
 """
 
+from typing import List, Tuple
+
 FLAT = [8] * 256  # the plain eight-bit tree
 
 
-def alphabetic_lengths(data: bytes) -> list[int]:
+def alphabetic_lengths(data: bytes) -> List[int]:
     """Code length of each byte value (0 for values that do not occur) in an alphabetic code
     split by counts."""
     counts = [0] * 256
@@ -52,7 +54,7 @@ def alphabetic_lengths(data: bytes) -> list[int]:
     return lengths
 
 
-def build_tree(lengths: list[int]) -> tuple[list[int], list[int]]:
+def build_tree(lengths: List[int]) -> Tuple[List[int], List[int]]:
     """The code of each byte value and the tree, from the code lengths of an alphabetic code.
 
     Codes are handed out in byte order: each is the previous code plus one, cut or extended to

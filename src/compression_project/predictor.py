@@ -50,6 +50,11 @@ weight. When the bit was predicted almost for certain the step is skipped: there
 learn from it, and skipping saves time. There is one set of weights for each node of the code
 tree (the bits seen so far).
 
+**Stored blocks.** At the start of every block of 4096 bytes one decision says whether the
+block is stored: then its bytes are coded as eight even decisions each (exactly 8 bits per
+byte) and the inputs are not consulted. The encoder chooses (``structure.stored_blocks``); the
+probability of a stored block is learned like any context.
+
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
 and ``high`` agree it is written out and the interval is stretched by 256.
@@ -67,6 +72,8 @@ WORD_SEED = 0x5BD1E995  # keeps the empty word away from slot 0
 LIMIT = 15  # visits after which a context stops slowing down its learning
 REPEAT_KEY = 6  # bytes that must repeat before their earlier copy is used as a prediction
 REPEAT_MASK = (1 << (8 * REPEAT_KEY)) - 1
+BLOCK_BITS = 12  # blocks of 4096 bytes can be stored as they are
+BLOCK_MASK = (1 << BLOCK_BITS) - 1
 SETTLED = 16  # an error this small (in 1/4096) means the bit was predicted: nothing to learn
 NEW = 8192 << 4  # a fresh context: probability 1/2, seen 0 times
 
@@ -123,8 +130,44 @@ SQUASH, STRETCH = _build_tables()
 STRETCH_OF = [STRETCH[state >> 6] for state in range(1 << 18)]  # stretch of a state's probability
 
 
+def _code_bits(symbol, count, p, low, high, value, nxt, coded, out):
+    """Code the ``count`` low bits of ``symbol`` (most significant first), each with the same
+    probability ``p`` (in 1/4096) of a 1, using the coder of ``_run``.
+
+    Encoding (``out`` is the output) writes the bits; decoding (``out is None``) reads them from
+    ``coded`` and returns them as ``symbol``. Returns the symbol and the new coder state.
+    """
+    p = 1 if p < 1 else min(p, 4095)
+    result = 0
+    for shift in range(count - 1, -1, -1):
+        mid = low + ((high - low) >> 12) * p
+        bit = (1 if value <= mid else 0) if out is None else (symbol >> shift) & 1
+        if bit:
+            high = mid
+        else:
+            low = mid + 1
+        while low ^ high < 0x1000000:
+            if out is None:
+                value = ((value << 8) & MASK32) | coded[nxt]
+                nxt += 1
+                if nxt == len(coded):
+                    coded += bytes(4096)
+            else:
+                out.append(high >> 24)
+            low = (low << 8) & MASK32
+            high = ((high << 8) & MASK32) | 0xFF
+        result = (result << 1) | bit
+    return result, low, high, value, nxt, coded
+
+
 def _run(
-    source: bytes, length: int, period: int, distance: int, lengths: list[int], decoding: bool
+    source: bytes,
+    length: int,
+    period: int,
+    distance: int,
+    lengths: list[int],
+    raw: list[int],
+    decoding: bool,
 ) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
 
@@ -162,6 +205,9 @@ def _run(
     else:
         history = source
         out = bytearray()
+        coded, value, nxt = b"", 0, 0  # used only when decoding
+    flag_state = NEW  # learns how often a block is stored
+    stored = 0
 
     for pos in range(length):
         # --- contexts for this byte ---
@@ -191,79 +237,106 @@ def _run(
         else:
             code = codes[source[pos]]
             cl = code.bit_length() - 1
-        node = 1  # the node of the code tree this bit decides
-        depth = 0
-        while node < 256:
-            depth += 1
-            # --- predict ---
-            add = node * spread
-            j1 = b1 | node
-            j2 = (h2 + add) & mask
-            j3 = (h3 + add) & mask
-            v1 = t1[j1]
-            v2 = table[j2]
-            v3 = table[j3]
-            s1 = stretch[v1]
-            s2 = stretch[v2]
-            s3 = stretch[v3]
-            w = weights[node]
-            x = w[0] * s1 + w[1] * s2 + w[2] * s3
-            if text:
-                j4 = (h4 + add) & mask
-                v4 = table[j4]
-                s4 = stretch[v4]
-                x += w[3] * s4
-                if guess:
-                    expected = (guess >> (gl - depth)) & 1
-                    j5 = trust | expected
-                    v5 = repeats[j5]
-                    s5 = stretch[v5]
-                    x += w[4] * s5
-            x >>= 16
-            if x > 2047:
-                x = 2047
-            elif x < -2047:
-                x = -2047
-            p = squash[x + 2048]  # probability of a 1, in 1/4096
-            # --- code the bit: split the interval in proportion to p ---
-            mid = low + ((high - low) >> 12) * p
-            if decoding:
-                bit = 1 if value <= mid else 0
-            else:
-                bit = (code >> (cl - depth)) & 1
-            if bit:
-                high = mid
-            else:
-                low = mid + 1
-            while low ^ high < 0x1000000:  # the top bytes agree
-                if decoding:
-                    value = ((value << 8) & MASK32) | coded[nxt]
-                    nxt += 1
-                    if nxt == len(coded):
-                        coded += bytes(4096)
-                else:
-                    out.append(high >> 24)
-                low = (low << 8) & MASK32
-                high = ((high << 8) & MASK32) | 0xFF
-            # --- learn: one gradient step on the cost of this bit, unless it was predicted ---
-            err = (bit << 12) - p
-            if err > settled or err < -settled:
-                w[0] += (s1 * err) >> 10
-                w[1] += (s2 * err) >> 10
-                w[2] += (s3 * err) >> 10
-                after = after1 if bit else after0
-                t1[j1] = after[v1]
-                table[j2] = after[v2]
-                table[j3] = after[v3]
+        if pos & BLOCK_MASK == 0:  # a new block: is it stored?
+            stored, low, high, value, nxt, coded = _code_bits(
+                raw[pos >> BLOCK_BITS] if not decoding else 0,
+                1,
+                flag_state >> 6,
+                low,
+                high,
+                value,
+                nxt,
+                coded,
+                out if not decoding else None,
+            )
+            flag_state = (AFTER1 if stored else AFTER0)[flag_state]
+        if stored:  # eight even decisions: the byte as it is
+            byte, low, high, value, nxt, coded = _code_bits(
+                0 if decoding else source[pos],
+                8,
+                2048,
+                low,
+                high,
+                value,
+                nxt,
+                coded,
+                out if not decoding else None,
+            )
+            node = 256 + byte
+        else:
+            node = 1  # the node of the code tree this bit decides
+            depth = 0
+            while node < 256:
+                depth += 1
+                # --- predict ---
+                add = node * spread
+                j1 = b1 | node
+                j2 = (h2 + add) & mask
+                j3 = (h3 + add) & mask
+                v1 = t1[j1]
+                v2 = table[j2]
+                v3 = table[j3]
+                s1 = stretch[v1]
+                s2 = stretch[v2]
+                s3 = stretch[v3]
+                w = weights[node]
+                x = w[0] * s1 + w[1] * s2 + w[2] * s3
                 if text:
-                    w[3] += (s4 * err) >> 10
-                    table[j4] = after[v4]
+                    j4 = (h4 + add) & mask
+                    v4 = table[j4]
+                    s4 = stretch[v4]
+                    x += w[3] * s4
                     if guess:
-                        w[4] += (s5 * err) >> 10
-                        repeats[j5] = after[v5]
-            if guess and expected != bit:
-                guess = 0  # the copy was wrong about this byte
-            node = child[(node << 1) | bit]
+                        expected = (guess >> (gl - depth)) & 1
+                        j5 = trust | expected
+                        v5 = repeats[j5]
+                        s5 = stretch[v5]
+                        x += w[4] * s5
+                x >>= 16
+                if x > 2047:
+                    x = 2047
+                elif x < -2047:
+                    x = -2047
+                p = squash[x + 2048]  # probability of a 1, in 1/4096
+                # --- code the bit: split the interval in proportion to p ---
+                mid = low + ((high - low) >> 12) * p
+                if decoding:
+                    bit = 1 if value <= mid else 0
+                else:
+                    bit = (code >> (cl - depth)) & 1
+                if bit:
+                    high = mid
+                else:
+                    low = mid + 1
+                while low ^ high < 0x1000000:  # the top bytes agree
+                    if decoding:
+                        value = ((value << 8) & MASK32) | coded[nxt]
+                        nxt += 1
+                        if nxt == len(coded):
+                            coded += bytes(4096)
+                    else:
+                        out.append(high >> 24)
+                    low = (low << 8) & MASK32
+                    high = ((high << 8) & MASK32) | 0xFF
+                # --- learn: one gradient step on the cost of this bit, unless it was predicted ---
+                err = (bit << 12) - p
+                if err > settled or err < -settled:
+                    w[0] += (s1 * err) >> 10
+                    w[1] += (s2 * err) >> 10
+                    w[2] += (s3 * err) >> 10
+                    after = after1 if bit else after0
+                    t1[j1] = after[v1]
+                    table[j2] = after[v2]
+                    table[j3] = after[v3]
+                    if text:
+                        w[3] += (s4 * err) >> 10
+                        table[j4] = after[v4]
+                        if guess:
+                            w[4] += (s5 * err) >> 10
+                            repeats[j5] = after[v5]
+                if guess and expected != bit:
+                    guess = 0  # the copy was wrong about this byte
+                node = child[(node << 1) | bit]
         byte = node - 256
         if decoding:
             out.append(byte)
@@ -305,12 +378,22 @@ def _run(
 
 
 def compress(
-    data: bytes, period: int = 0, distance: int = 0, lengths: list[int] | None = None
+    data: bytes,
+    period: int = 0,
+    distance: int = 0,
+    lengths: list[int] | None = None,
+    raw: list[int] | None = None,
 ) -> bytes:
-    """Return the coded bits of ``data`` (the caller stores the length and the layout)."""
+    """Return the coded bits of ``data`` (the caller stores the length and the layout).
+
+    ``raw`` marks, for each block of 4096 bytes, whether it is stored as it is (1) or predicted
+    (0); the marks are coded in the bits, so ``decompress`` does not need them.
+    """
     if lengths is None:
         lengths = FLAT
-    return _run(data, len(data), period, distance, lengths, decoding=False)
+    if raw is None:
+        raw = [0] * ((len(data) >> BLOCK_BITS) + 1)
+    return _run(data, len(data), period, distance, lengths, raw, decoding=False)
 
 
 def decompress(
@@ -324,4 +407,4 @@ def decompress(
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
     if lengths is None:
         lengths = FLAT
-    return _run(coded[start:], length, period, distance, lengths, decoding=True)
+    return _run(coded[start:], length, period, distance, lengths, [], decoding=True)

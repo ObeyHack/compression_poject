@@ -55,7 +55,6 @@ def hints(data: bytes) -> list[tuple[int, int]]:
     for width in (2, 4, 8):
         if near[width - 1] > 1.5 * max(near[width - 2], near[width]):
             found.append((width, width))
-            break
     head = data[:SCAN_BYTES]
     rates = match_rates(head, range(16, min(MAX_ROW, len(head) // 4) + 1))
     if rates:

@@ -65,7 +65,9 @@ knows the number of decisions before it starts (the code lengths times the byte 
 average code length of the course), so it can tell which inputs it can afford. Data that
 needs many decisions per byte with the text inputs (program files, databases) is coded
 ``light``, without the word input: such data has no words, so the input adds little there
-and costs a fifth of the time.
+and costs a fifth of the time. Data with a layout that needs even more decisions per byte
+(noisy sound, photographs) is coded ``thin``, with two layout inputs instead of three: rows
+keep the byte before and the byte above, numbers keep the byte before and the trend.
 
 **Coder.** The coder keeps an interval ``[low, high]`` of 32-bit integers, splits it in
 proportion to ``p`` and keeps the part of the bit that occurred. When the top byte of ``low``
@@ -183,6 +185,7 @@ def _run(
     raw: list[int],
     light: bool,
     parts: list[tuple[int, int]],
+    thin: bool,
     decoding: bool,
 ) -> bytes:
     """Code ``length`` bytes in either direction; both directions share every model step.
@@ -191,6 +194,7 @@ def _run(
     bits in ``source`` and returns the bytes. ``period`` and ``distance`` choose the inputs
     (see the module docstring); ``period == 0`` means the text inputs, and ``light`` leaves the
     word input out of them. ``parts``, when not empty, gives the layout of each part instead.
+    ``thin`` gives a layout two inputs instead of three.
     """
     squash, stretch, after0, after1 = SQUASH, STRETCH_OF, AFTER0, AFTER1
     codes, child = build_tree(lengths)
@@ -200,6 +204,8 @@ def _run(
     settled = SETTLED
     text = period == 0
     words = text and not light  # the word input is in use
+    third = text or not thin  # the third input is in use
+    j3 = v3 = s3 = 0
     t1 = [NEW] * (1 << 19)  # first input: indexed directly by (phase, previous byte, tree node)
     table = [NEW] * (1 << bits)  # the other inputs share this hashed table
     # One set of weights per tree node, for the text inputs and for the layout inputs.
@@ -234,6 +240,7 @@ def _run(
             period, distance = parts[pos >> PART_BITS]
             text = period == 0
             words = text and not light
+            third = text or not thin
             weights = text_weights if text else layout_weights
             if not text:
                 guess = repeat_len = 0  # the repeat input belongs to the text inputs
@@ -259,6 +266,8 @@ def _run(
                 guide = 2 * far - older
                 guide = 0 if guide < 0 else min(guide, 255)
                 h3 = ((((phase << 8) | guide) + 0x9E37) * HASH_WORD) >> 10
+                if not third:
+                    h2 = h3  # thin numbers: the trend takes the place of the last number
         if decoding:
             code = cl = 0  # the code of this byte and its length (known only when encoding)
         else:
@@ -299,20 +308,25 @@ def _run(
                 add = node * spread
                 j1 = b1 | node
                 j2 = (h2 + add) & mask
-                j3 = (h3 + add) & mask
                 v1 = t1[j1]
                 v2 = table[j2]
-                v3 = table[j3]
                 s1 = stretch[v1]
                 s2 = stretch[v2]
-                s3 = stretch[v3]
                 w = weights[node]
-                x = w[0] * s1 + w[1] * s2 + w[2] * s3
-                if words:
+                x = w[0] * s1 + w[1] * s2
+                if words:  # the full text inputs: the third and the word input
+                    j3 = (h3 + add) & mask
                     j4 = (h4 + add) & mask
+                    v3 = table[j3]
                     v4 = table[j4]
+                    s3 = stretch[v3]
                     s4 = stretch[v4]
-                    x += w[3] * s4
+                    x += w[2] * s3 + w[3] * s4
+                elif third:
+                    j3 = (h3 + add) & mask
+                    v3 = table[j3]
+                    s3 = stretch[v3]
+                    x += w[2] * s3
                 if guess:
                     expected = (guess >> (gl - depth)) & 1
                     j5 = trust | expected
@@ -350,14 +364,17 @@ def _run(
                 if err > settled or err < -settled:
                     w[0] += (s1 * err) >> 10
                     w[1] += (s2 * err) >> 10
-                    w[2] += (s3 * err) >> 10
                     after = after1 if bit else after0
                     t1[j1] = after[v1]
                     table[j2] = after[v2]
-                    table[j3] = after[v3]
                     if words:
+                        w[2] += (s3 * err) >> 10
                         w[3] += (s4 * err) >> 10
+                        table[j3] = after[v3]
                         table[j4] = after[v4]
+                    elif third:
+                        w[2] += (s3 * err) >> 10
+                        table[j3] = after[v3]
                     if guess:
                         w[4] += (s5 * err) >> 10
                         repeats[j5] = after[v5]
@@ -412,12 +429,14 @@ def compress(
     raw: list[int] | None = None,
     light: bool = False,
     parts: list[tuple[int, int]] | None = None,
+    thin: bool = False,
 ) -> bytes:
     """Return the coded bits of ``data`` (the caller stores the length and the layout).
 
     ``light`` leaves the word input out of the text inputs (see "Work budget" in the module
     docstring); the caller stores it too. ``parts`` gives a layout for each part of ``PART``
-    bytes in place of ``period`` and ``distance`` (see "Parts"); the caller stores it as well.
+    bytes in place of ``period`` and ``distance`` (see "Parts"), and ``thin`` gives layouts two
+    inputs instead of three; the caller stores both as well.
 
     ``raw`` marks, for each block of 4096 bytes, whether it is stored as it is (1) or predicted
     (0); the marks are coded in the bits, so ``decompress`` does not need them.
@@ -426,7 +445,7 @@ def compress(
         lengths = FLAT
     if raw is None:
         raw = [0] * ((len(data) >> BLOCK_BITS) + 1)
-    return _run(data, len(data), period, distance, lengths, raw, light, parts or [], False)
+    return _run(data, len(data), period, distance, lengths, raw, light, parts or [], thin, False)
 
 
 def decompress(
@@ -438,8 +457,11 @@ def decompress(
     lengths: list[int] | None = None,
     light: bool = False,
     parts: list[tuple[int, int]] | None = None,
+    thin: bool = False,
 ) -> bytes:
     """Rebuild ``length`` bytes from the bits of ``coded`` that begin at byte ``start``."""
     if lengths is None:
         lengths = FLAT
-    return _run(coded[start:], length, period, distance, lengths, [], light, parts or [], True)
+    return _run(
+        coded[start:], length, period, distance, lengths, [], light, parts or [], thin, True
+    )
